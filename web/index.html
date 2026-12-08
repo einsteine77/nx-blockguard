@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NX BlockGuard · Allmon3 NX</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/space-grotesk@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5/index.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{
+  --bg:#070a10;--bg2:#0c1119;--panel:#101722;--panel2:#141d2b;--line:#1e2a3c;--line2:#2a3a52;
+  --tx:#dbe5f3;--mut:#7f8ea6;--dim:#4f5d74;
+  --amber:#ffb547;--red:#ff4d5e;--green:#3ddc97;--cyan:#4cc9f0;--violet:#a78bfa;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --r:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:14px/1.45 var(--sans);
+  background-image:radial-gradient(1200px 600px at 85% -10%,rgba(255,77,94,.08),transparent 60%),
+  radial-gradient(900px 500px at -10% 110%,rgba(76,201,240,.06),transparent 60%),
+  linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:auto,auto,48px 48px,48px 48px;background-attachment:fixed}
+body::before{content:"";position:fixed;inset:0;background:linear-gradient(180deg,rgba(7,10,16,.55),rgba(7,10,16,.92));pointer-events:none;z-index:0}
+#app{position:relative;z-index:1;max-width:1500px;margin:0 auto;padding:18px 22px 60px}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--cyan)}
+.mono{font-family:var(--mono)}
+/* header */
+header{display:flex;align-items:center;gap:18px;padding:6px 0 16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.shield{width:42px;height:42px;position:relative}
+.shield svg{width:100%;height:100%;filter:drop-shadow(0 0 12px rgba(255,77,94,.45))}
+.brand h1{margin:0;font-size:20px;letter-spacing:.02em;font-weight:700}
+.brand h1 b{color:var(--red)}
+.brand small{display:block;color:var(--mut);font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+.hstat{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line2);border-radius:999px;background:rgba(16,23,34,.8);font:12px var(--mono);color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.dot.off{background:var(--red);box-shadow:0 0 10px var(--red)}
+.dot.warn{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.pulse{animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.35}}
+/* tabs */
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto}
+nav button{background:none;border:0;padding:11px 16px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;font-weight:500;white-space:nowrap;display:flex;gap:8px;align-items:center}
+nav button:hover{color:var(--tx)}
+nav button.on{color:var(--tx);border-bottom-color:var(--red)}
+nav .cnt{font:11px var(--mono);background:var(--panel2);border:1px solid var(--line2);padding:1px 7px;border-radius:999px}
+nav .cnt.hot{background:rgba(255,77,94,.15);border-color:rgba(255,77,94,.5);color:#ffb3ba}
+/* panels */
+.grid{display:grid;gap:16px}
+.g-kpi{grid-template-columns:repeat(6,minmax(0,1fr))}
+.g-2{grid-template-columns:1.6fr 1fr}
+.g-2b{grid-template-columns:1fr 1fr}
+@media(max-width:1100px){.g-kpi{grid-template-columns:repeat(3,1fr)}.g-2,.g-2b{grid-template-columns:1fr}}
+@media(max-width:600px){.g-kpi{grid-template-columns:repeat(2,1fr)}}
+.panel{background:linear-gradient(180deg,rgba(20,29,43,.92),rgba(16,23,34,.92));border:1px solid var(--line);border-radius:var(--r);padding:16px;position:relative;backdrop-filter:blur(6px)}
+.panel h2{margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);display:flex;align-items:center;gap:10px}
+.panel h2 .sp{flex:1}
+.kpi .v{font:600 30px/1.1 var(--mono);letter-spacing:-.02em}
+.kpi .l{color:var(--mut);font-size:12px;margin-top:6px;text-transform:uppercase;letter-spacing:.1em}
+.kpi .s{font:11px var(--mono);color:var(--dim);margin-top:4px}
+.kpi::after{content:"";position:absolute;left:16px;right:16px;top:0;height:2px;border-radius:2px;background:var(--c,var(--line2));opacity:.9}
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:8px;border:1px solid var(--line2);background:var(--panel2);cursor:pointer;font-size:13px;font-weight:500;transition:.15s}
+.btn:hover{border-color:var(--mut);background:#1a2536}
+.btn.pri{background:linear-gradient(180deg,#ff5d6c,#e23b4c);border-color:#ff7683;color:#fff;box-shadow:0 4px 18px rgba(255,77,94,.25)}
+.btn.pri:hover{filter:brightness(1.1)}
+.btn.amb{border-color:rgba(255,181,71,.55);color:var(--amber);background:rgba(255,181,71,.08)}
+.btn.ghost{background:none}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:6px}
+.btn.danger{color:#ff8a95;border-color:rgba(255,77,94,.45);background:rgba(255,77,94,.06)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.toolbar .sp{flex:1}
+input.f,select.f,textarea.f{background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:8px 11px;outline:none;min-width:0}
+input.f:focus,select.f:focus,textarea.f:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(76,201,240,.15)}
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font:11px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--dim);padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;background:var(--panel)}
+td{padding:9px 10px;border-bottom:1px solid rgba(30,42,60,.6);vertical-align:middle}
+tr:hover td{background:rgba(76,201,240,.03)}
+.scroll{overflow:auto;max-height:560px;border-radius:8px}
+.call{font-family:var(--mono);font-weight:600;color:var(--cyan)}
+.node{font-family:var(--mono);font-weight:600}
+.mut{color:var(--mut)}.dim{color:var(--dim)}
+.tag{display:inline-block;font:11px var(--mono);padding:2px 7px;border-radius:5px;border:1px solid var(--line2);color:var(--mut);white-space:nowrap}
+.tag.red{color:#ff9aa4;border-color:rgba(255,77,94,.45);background:rgba(255,77,94,.08)}
+.tag.grn{color:#8ff0c6;border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.07)}
+.tag.amb{color:#ffd08a;border-color:rgba(255,181,71,.45);background:rgba(255,181,71,.07)}
+.tag.cyn{color:#a6e6f8;border-color:rgba(76,201,240,.4);background:rgba(76,201,240,.07)}
+/* matrix */
+.matrix th.col{text-align:center;min-width:92px}
+.matrix th.col .cn{display:block;color:var(--tx);font:600 13px var(--mono);letter-spacing:0}
+.matrix th.col .cs{display:block;color:var(--dim);font-size:10px;letter-spacing:.05em;text-transform:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;margin:0 auto}
+.cell{width:34px;height:28px;border-radius:7px;border:1px dashed var(--line2);background:none;cursor:pointer;display:inline-grid;place-items:center;transition:.15s;color:var(--dim)}
+.cell:hover{border-color:var(--mut);color:var(--tx)}
+.cell.on{border:1px solid rgba(255,77,94,.65);background:rgba(255,77,94,.16);color:#ff8a95;box-shadow:inset 0 0 12px rgba(255,77,94,.15)}
+.cell.allowmode{opacity:.4}
+tr.drift td:first-child{box-shadow:inset 3px 0 0 var(--amber)}
+.cov{height:5px;border-radius:3px;background:var(--line);overflow:hidden;width:70px;display:inline-block;vertical-align:middle}
+.cov i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),var(--red))}
+/* map */
+#map,#miniMap{height:420px;border-radius:8px;border:1px solid var(--line);background:#0b0f16}
+#miniMap{height:260px}
+.leaflet-container{background:#0b0f16;font-family:var(--sans)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel2);color:var(--tx);border:1px solid var(--line2)}
+.leaflet-popup-content{margin:12px 14px;font-size:13px}
+.blip{border-radius:50%;background:rgba(255,77,94,.55);border:2px solid #ff8a95;box-shadow:0 0 0 0 rgba(255,77,94,.6);animation:blip 2.2s infinite}
+@keyframes blip{0%{box-shadow:0 0 0 0 rgba(255,77,94,.55)}70%{box-shadow:0 0 0 18px rgba(255,77,94,0)}100%{box-shadow:0 0 0 0 rgba(255,77,94,0)}}
+.home{border-radius:50%;background:var(--cyan);border:2px solid #fff;box-shadow:0 0 14px var(--cyan)}
+/* chart */
+.bars{display:flex;align-items:flex-end;gap:3px;height:150px;padding-top:10px}
+.bars div{flex:1;background:linear-gradient(180deg,var(--red),rgba(255,77,94,.25));border-radius:3px 3px 0 0;min-height:2px;position:relative;opacity:.85}
+.bars div:hover{opacity:1;filter:brightness(1.2)}
+.bars div:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line2);padding:3px 7px;border-radius:5px;font:11px var(--mono);white-space:nowrap;margin-bottom:4px;z-index:3}
+.axis{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--dim);margin-top:6px}
+.top li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(30,42,60,.6)}
+.top ol{list-style:none;margin:0;padding:0}
+.rank{font:600 12px var(--mono);color:var(--dim);width:20px}
+.bar2{flex:1;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar2 i{display:block;height:100%;background:var(--red)}
+/* links */
+.srvcard{border:1px solid var(--line);border-radius:var(--r);background:rgba(12,17,25,.7);padding:14px}
+.srvcard h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:9px}
+.nodehead{display:flex;align-items:center;gap:10px;margin:12px 0 6px;font-size:13px}
+.empty{padding:28px;text-align:center;color:var(--dim);font-size:13px}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(3,5,9,.72);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;z-index:2000;padding:8vh 16px;overflow:auto}
+.modal.open{display:flex}
+.dlg{background:var(--panel);border:1px solid var(--line2);border-radius:14px;width:min(620px,100%);padding:22px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.dlg h3{margin:0 0 4px;font-size:18px}
+.dlg p.sub{margin:0 0 18px;color:var(--mut);font-size:13px}
+.fld{display:grid;gap:6px;margin-bottom:14px}
+.fld label{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em}
+.fld .h{font-size:12px;color:var(--dim)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1}
+.acts{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid var(--line2);border-radius:8px;cursor:pointer;font-size:13px;user-select:none}
+.chip input{accent-color:var(--red)}
+.chip:has(input:checked){border-color:rgba(255,77,94,.6);background:rgba(255,77,94,.08)}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.seg button{background:none;border:0;padding:7px 14px;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--panel2);color:var(--tx)}
+.diff{font:12px var(--mono);background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:240px;overflow:auto;white-space:pre-wrap}
+.diff .a{color:var(--green)}.diff .r{color:var(--red)}
+/* toast */
+#toasts{position:fixed;right:18px;bottom:18px;display:grid;gap:8px;z-index:3000}
+.toast{background:var(--panel2);border:1px solid var(--line2);border-left:3px solid var(--green);padding:10px 14px;border-radius:8px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:tin .25s ease}
+.toast.err{border-left-color:var(--red)}
+@keyframes tin{from{transform:translateY(10px);opacity:0}}
+/* login */
+#login{position:fixed;inset:0;display:none;place-items:center;z-index:2500;background:rgba(7,10,16,.85);backdrop-filter:blur(6px)}
+#login.open{display:grid}
+#login .dlg{width:min(440px,92vw);text-align:center}
+.banner{display:flex;gap:10px;align-items:center;padding:10px 14px;border:1px solid rgba(255,181,71,.4);background:rgba(255,181,71,.07);border-radius:8px;color:#ffd08a;font-size:13px;margin-bottom:16px}
+.hidden{display:none!important}
+.flag{font-size:16px;margin-right:4px}
+.ticker{font:12px var(--mono);color:var(--mut);display:flex;gap:8px;align-items:center;overflow:hidden;white-space:nowrap}
+.newrow td{animation:flash 2s ease}
+@keyframes flash{from{background:rgba(255,77,94,.25)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <div class="shield"><svg viewBox="0 0 48 48"><defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b78"/><stop offset="1" stop-color="#b8202f"/></linearGradient></defs><path d="M24 3 6 10v12c0 11.5 7.7 19.7 18 23 10.3-3.3 18-11.5 18-23V10Z" fill="url(#sg)"/><path d="M24 3 6 10v12c0 11.5 7.7 19.7 18 23" fill="none" stroke="#ffd0d5" stroke-opacity=".35"/><path d="M16 18l16 16M32 18 16 34" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></div>
+      <div><h1>NX <b>Block</b>Guard</h1><small>Allmon3 NX · fleet access control</small></div>
+    </div>
+    <div class="hstat">
+      <span class="pill" id="demoPill" style="display:none;color:var(--amber);border-color:rgba(255,181,71,.5)">DEMO DATA</span>
+      <span class="pill"><span class="dot" id="liveDot"></span><span id="srvSummary">connecting…</span></span>
+      <span class="pill mono" id="clock">--:--:--</span>
+      <a class="btn sm ghost" id="amLink" href="/allmon3/" title="Back to Allmon3">← Allmon3</a>
+      <button class="btn sm ghost" id="refreshBtn" title="Refresh now">⟳</button>
+      <button class="btn sm ghost" id="logoutBtn" title="Forget token">⏻</button>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button data-t="overview" class="on">Overview</button>
+    <button data-t="lists">Blocklists <span class="cnt" id="cBlocked">0</span></button>
+    <button data-t="intrusions">Intrusions <span class="cnt hot" id="cHits">0</span></button>
+    <button data-t="links">Live links <span class="cnt" id="cLinks">0</span></button>
+    <button data-t="fleet">Nodes &amp; servers <span class="cnt" id="cServers">0</span></button>
+    <button data-t="audit">Audit</button>
+  </nav>
+
+  <!-- OVERVIEW -->
+  <section id="v-overview">
+    <div id="hookWarn"></div>
+    <div class="grid g-kpi" id="kpis"></div>
+    <div class="grid g-2" style="margin-top:16px">
+      <div class="panel"><h2>Blocked attempts · last 24h<span class="sp"></span><span class="ticker" id="lastHit"></span></h2>
+        <div class="bars" id="bars24"></div><div class="axis"><span>-24h</span><span>-18h</span><span>-12h</span><span>-6h</span><span>now</span></div>
+      </div>
+      <div class="panel top"><h2>Top offenders · 7d</h2><ol id="topOff"></ol></div>
+    </div>
+    <div class="grid g-2b" style="margin-top:16px">
+      <div class="panel"><h2>Where the knocks come from<span class="sp"></span><button class="btn sm ghost" data-goto="intrusions">Full map →</button></h2><div id="miniMap"></div></div>
+      <div class="panel"><h2>Sync health<span class="sp"></span><button class="btn sm amb" id="syncBtn2">⇄ Sync lists</button></h2><div id="syncHealth"></div></div>
+    </div>
+  </section>
+
+  <!-- BLOCKLISTS -->
+  <section id="v-lists" class="hidden">
+    <div class="toolbar">
+      <input class="f" id="qList" placeholder="Filter by node, callsign, location, comment…" style="width:320px">
+      <select class="f" id="fDrift"><option value="">All entries</option><option value="drift">Out of sync only</option><option value="full">Blocked everywhere</option></select>
+      <span class="sp"></span>
+      <button class="btn amb" id="syncBtn">⇄ Sync lists</button>
+      <button class="btn" id="exportBtn">⤓ Export</button>
+      <button class="btn" id="importBtn">⤒ Import</button>
+      <button class="btn pri" id="addBlockBtn">＋ Block a node</button>
+    </div>
+    <div class="panel" style="padding:6px 6px 0">
+      <div class="scroll"><table class="matrix" id="matrix"></table></div>
+    </div>
+    <p class="dim" style="font-size:12px;margin-top:10px">Click a cell to block or unblock that node on that node. Amber edge = blocked on some nodes but not others. <span id="allowNote"></span></p>
+  </section>
+
+  <!-- INTRUSIONS -->
+  <section id="v-intrusions" class="hidden">
+    <div class="toolbar">
+      <div class="seg" id="rangeSeg"><button data-r="3600">1h</button><button data-r="86400" class="on">24h</button><button data-r="604800">7d</button><button data-r="0">All</button></div>
+      <input class="f" id="qHit" placeholder="Filter IP, node, callsign, country, ISP…" style="width:300px">
+      <span class="sp"></span>
+      <span class="mut mono" style="font-size:12px" id="hitSummary"></span>
+      <button class="btn" id="csvBtn">⤓ CSV</button>
+    </div>
+    <div class="panel" style="margin-bottom:16px"><div id="map"></div></div>
+    <div class="panel" style="padding:6px 6px 0"><div class="scroll"><table id="hitTable"></table></div></div>
+  </section>
+
+  <!-- LINKS -->
+  <section id="v-links" class="hidden">
+    <div class="grid g-2b" id="linkGrid"></div>
+  </section>
+
+  <!-- FLEET -->
+  <section id="v-fleet" class="hidden">
+    <div class="toolbar"><span class="mut">Every server runs the BlockGuard agent. This dashboard talks to remote agents through this server, so tokens never reach the browser.</span><span class="sp"></span><button class="btn pri" id="addSrvBtn">＋ Add remote server</button></div>
+    <div class="panel" style="padding:6px 6px 0"><div class="scroll"><table id="fleetTable"></table></div></div>
+  </section>
+
+  <!-- AUDIT -->
+  <section id="v-audit" class="hidden">
+    <div class="panel" style="padding:6px 6px 0"><div class="scroll"><table id="auditTable"></table></div></div>
+  </section>
+</div>
+
+<!-- modals -->
+<div class="modal" id="mBlock"><div class="dlg">
+  <h3>Block a node</h3><p class="sub">Adds the node to the ASL3 denylist on every node you pick.</p>
+  <div class="row"><div class="fld"><label>Node number</label><input class="f mono" id="bTarget" placeholder="e.g. 41223" inputmode="numeric"><span class="h" id="bLookup">&nbsp;</span></div>
+  <div class="fld" style="flex:1.6"><label>Reason / comment</label><input class="f" id="bComment" placeholder="kerchunking, stuck carrier, abuse…" maxlength="64"></div></div>
+  <div class="fld"><label>Apply to</label><div class="chips" id="bNodes"></div><span class="h"><a href="#" id="bAll">all</a> · <a href="#" id="bNone">none</a></span></div>
+  <label class="chip" style="display:inline-flex;margin-top:2px"><input type="checkbox" id="bDisc" checked> Also disconnect it if it's linked right now</label>
+  <div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn pri" id="bGo">Block</button></div>
+</div></div>
+
+<div class="modal" id="mSync"><div class="dlg" style="width:min(720px,100%)">
+  <h3>Sync blocklists</h3><p class="sub">Copy one node's denylist to others. Preview first — nothing changes until you apply.</p>
+  <div class="row"><div class="fld"><label>Source (master list)</label><select class="f" id="sSrc"></select></div>
+  <div class="fld"><label>Mode</label><div class="seg" id="sMode"><button data-m="merge" class="on">Merge · add missing</button><button data-m="mirror">Mirror · exact copy</button></div></div></div>
+  <div class="fld"><label>Targets</label><div class="chips" id="sTargets"></div></div>
+  <div class="fld"><label>Preview</label><div class="diff" id="sDiff">Pick targets, then preview.</div></div>
+  <div class="acts"><button class="btn ghost" data-close>Close</button><button class="btn" id="sPrev">Preview</button><button class="btn amb" id="sApply" disabled>Apply sync</button></div>
+</div></div>
+
+<div class="modal" id="mSrv"><div class="dlg">
+  <h3 id="srvTitle">Add remote server</h3><p class="sub">The remote server needs the BlockGuard agent installed. Its token is shown at the end of <span class="mono">install.sh</span>, or run <span class="mono">sudo blockguard --show-token</span> on it.</p>
+  <div class="fld"><label>Display name</label><input class="f" id="srvName" placeholder="Weather node 1996"></div>
+  <div class="fld"><label>Agent URL</label><input class="f mono" id="srvUrl" placeholder="http://192.168.35.17:8732"></div>
+  <div class="fld"><label>Token</label><input class="f mono" id="srvTok" type="password" placeholder="paste the remote agent's token"><span class="h" id="srvTokHint"></span></div>
+  <div class="fld"><label>Notes</label><input class="f" id="srvNotes" placeholder="optional"></div>
+  <div class="mut mono" id="srvTest" style="font-size:12px;min-height:18px"></div>
+  <div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn" id="srvTestBtn">Test connection</button><button class="btn pri" id="srvSave">Save</button></div>
+</div></div>
+
+<div class="modal" id="mConfirm"><div class="dlg" style="width:min(460px,100%)">
+  <h3 id="cfTitle">Are you sure?</h3><p class="sub" id="cfText"></p>
+  <div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn danger" id="cfGo">Confirm</button></div>
+</div></div>
+
+<div class="modal" id="mImport"><div class="dlg">
+  <h3>Import a blocklist</h3><p class="sub">One node per line, optional comment after a comma or space. Lines starting with # are skipped. Also accepts this dashboard's JSON export.</p>
+  <div class="fld"><textarea class="f mono" id="impText" rows="8" placeholder="41223, spam keyups&#10;29999 kerchunker"></textarea></div>
+  <div class="fld"><label>Apply to</label><div class="chips" id="impNodes"></div></div>
+  <div class="acts"><button class="btn ghost" data-close>Cancel</button><button class="btn pri" id="impGo">Import</button></div>
+</div></div>
+
+<div id="login"><div class="dlg">
+  <div class="shield" style="margin:0 auto 12px;width:56px;height:56px"><svg viewBox="0 0 48 48"><path d="M24 3 6 10v12c0 11.5 7.7 19.7 18 23 10.3-3.3 18-11.5 18-23V10Z" fill="#e23b4c"/><path d="M16 18l16 16M32 18 16 34" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></div>
+  <h3>NX BlockGuard</h3><p class="sub">Enter this server's agent token. It's printed by the installer, or run <span class="mono">sudo blockguard --show-token</span>.</p>
+  <div class="fld"><input class="f mono" id="tokIn" type="password" placeholder="agent token" autocomplete="current-password"></div>
+  <div class="mono" id="tokErr" style="color:var(--red);font-size:12px;min-height:16px"></div>
+  <div class="acts" style="justify-content:center"><button class="btn ghost" id="demoBtn">Try demo data</button><button class="btn pri" id="tokGo">Unlock</button></div>
+</div></div>
+<div id="toasts"></div>
+
+<script>
+"use strict";
+/* ====================================================================== utils */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const flag=cc=>(!cc||cc.length!==2)?"🖧":String.fromCodePoint(...[...cc.toUpperCase()].map(c=>127397+c.charCodeAt(0)));
+const ago=ts=>{const s=Math.max(0,Date.now()/1000-ts|0);if(s<60)return s+"s ago";if(s<3600)return(s/60|0)+"m ago";if(s<86400)return(s/3600|0)+"h ago";return(s/86400|0)+"d ago"};
+const fmtT=ts=>new Date(ts*1000).toLocaleString([], {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"});
+function toast(msg,err){const t=document.createElement("div");t.className="toast"+(err?" err":"");t.textContent=msg;$("#toasts").append(t);setTimeout(()=>t.remove(),err?6000:3200)}
+function openM(id){$(id).classList.add("open")} function closeM(el){el.closest(".modal").classList.remove("open")}
+$$("[data-close]").forEach(b=>b.onclick=()=>closeM(b));
+$$(".modal").forEach(m=>m.addEventListener("mousedown",e=>{if(e.target===m)m.classList.remove("open")}));
+function confirmBox(title,text,label){return new Promise(res=>{$("#cfTitle").textContent=title;$("#cfText").textContent=text;$("#cfGo").textContent=label||"Confirm";openM("#mConfirm");
+  $("#cfGo").onclick=()=>{$("#mConfirm").classList.remove("open");res(true)};})}
+
+/* ====================================================================== API */
+let TOKEN=localStorage.getItem("bg_token")||"", DEMO=false;
+class Unauth extends Error{}
+async function api(sid,method,path,body){
+  if(DEMO) return Demo.call(sid,method,path,body);
+  const url=sid==="local"?`api/v1/${path}`:`api/v1/remote/${sid}/${path}`;
+  const r=await fetch(url,{method,headers:{"X-BG-Token":TOKEN,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+  if(r.status===401&&sid==="local") throw new Unauth();
+  let j; try{j=await r.json()}catch{j={error:"HTTP "+r.status}}
+  if(!r.ok) throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+
+/* ====================================================================== state */
+const S={servers:[],hits:[],range:86400,tab:"overview",seenHits:new Set(),first:true};
+// server: {id,name,url,online,error,info,lists,links,notes}
+const nodeKey=(sid,n)=>sid+":"+n;
+function allNodes(){const out=[];for(const s of S.servers){if(!s.online)continue;for(const n of (s.info?.nodes||[]))out.push({sid:s.id,server:s,node:n.node,meta:n})}return out}
+function denyOf(sid,n){const s=S.servers.find(x=>x.id===sid);return s?.lists?.nodes?.[n]?.deny||{}}
+function allowCount(sid,n){const s=S.servers.find(x=>x.id===sid);return Object.keys(s?.lists?.nodes?.[n]?.allow||{}).length}
+function dirInfo(target){for(const s of S.servers){const i=s.lists?.nodes&&Object.values(s.lists.nodes).map(x=>x.info?.[target]).find(Boolean);if(i)return i}
+  const h=S.hits.find(h=>h.from===target&&h.dir?.call);return h?h.dir:{}}
+
+async function loadAll(){
+  let fleet=[];
+  const local={id:"local",name:"This server",url:location.origin,isLocal:true};
+  try{
+    local.info=await api("local","GET","info"); local.name=local.info.server; local.online=true;
+    fleet=(await api("local","GET","fleet")).servers;
+  }catch(e){ if(e instanceof Unauth){showLogin("Token rejected");return false} local.online=false;local.error=e.message }
+  const servers=[local,...fleet.map(f=>({...f}))];
+  await Promise.all(servers.map(async s=>{
+    try{
+      if(!s.isLocal){s.info=await api(s.id,"GET","info");s.online=true}
+      if(!s.online)return;
+      const [l,k,h]=await Promise.all([api(s.id,"GET","lists"),api(s.id,"GET","links"),api(s.id,"GET","hits?limit=5000")]);
+      s.lists=l;s.links=k.links;s.hitsRaw=h.hits.map(x=>({...x,sid:s.id,server:s.info.server}));
+    }catch(e){s.online=false;s.error=e.message}
+  }));
+  S.servers=servers;
+  S.hits=servers.flatMap(s=>s.hitsRaw||[]).sort((a,b)=>b.ts-a.ts);
+  return true;
+}
+
+async function refresh(){
+  $("#liveDot").className="dot warn pulse";
+  const ok=await loadAll(); if(!ok)return;
+  const on=S.servers.filter(s=>s.online).length;
+  $("#liveDot").className="dot"+(on<S.servers.length?" warn":"");
+  $("#srvSummary").textContent=`${on}/${S.servers.length} servers · ${allNodes().length} nodes`;
+  const newOnes=S.hits.filter(h=>!S.seenHits.has(h.ts+h.ip+h.from));
+  if(!S.first&&newOnes.length) toast(`🚫 ${newOnes.length} new blocked attempt${newOnes.length>1?"s":""} — latest from ${newOnes[0].from} (${newOnes[0].ip})`,true);
+  render(newOnes);
+  S.hits.forEach(h=>S.seenHits.add(h.ts+h.ip+h.from)); S.first=false;
+}
+
+/* ====================================================================== render */
+function render(newOnes=[]){
+  const union=blockedUnion();
+  $("#cBlocked").textContent=union.length;
+  const h24=S.hits.filter(h=>h.ts>Date.now()/1000-86400);
+  $("#cHits").textContent=h24.length;
+  const linkCount=S.servers.reduce((a,s)=>a+Object.values(s.links||{}).reduce((b,l)=>b+l.length,0),0);
+  $("#cLinks").textContent=linkCount; $("#cServers").textContent=S.servers.length;
+  renderOverview(union,h24,linkCount); renderMatrix(union); renderHits(newOnes); renderLinks(); renderFleet();
+  if(S.tab==="audit")renderAudit();
+}
+
+function blockedUnion(){
+  const nodes=allNodes(), map=new Map();
+  for(const n of nodes){for(const [t,c] of Object.entries(denyOf(n.sid,n.node))){
+    if(!map.has(t))map.set(t,{target:t,comment:c,on:new Set()});map.get(t).on.add(nodeKey(n.sid,n.node))}}
+  return [...map.values()].map(r=>({...r,cov:r.on.size/Math.max(1,nodes.length),drift:r.on.size<nodes.length})).sort((a,b)=>b.on.size-a.on.size||a.target.localeCompare(b.target));
+}
+
+function renderOverview(union,h24,linkCount){
+  const nodes=allNodes(), ips=new Set(h24.map(h=>h.ip)), drift=union.filter(u=>u.drift).length;
+  const on=S.servers.filter(s=>s.online).length;
+  const k=[
+    ["Servers online",`${on}<span class="dim">/${S.servers.length}</span>`,on<S.servers.length?"var(--amber)":"var(--green)",S.servers.filter(s=>!s.online).map(s=>s.name+" down").join(", ")||"all reporting"],
+    ["AllStar nodes",nodes.length,"var(--cyan)",nodes.map(n=>n.node).join(" · ")],
+    ["Blocked nodes",union.length,"var(--red)",`${union.filter(u=>!u.drift).length} on every node`],
+    ["Attempts · 24h",h24.length,"var(--red)",h24[0]?"last "+ago(h24[0].ts):"quiet"],
+    ["Unique IPs · 24h",ips.size,"var(--violet)",`${new Set(h24.map(h=>h.geo?.countryCode).filter(Boolean)).size} countries`],
+    ["Out of sync",drift,drift?"var(--amber)":"var(--green)",drift?"click Sync to fix":"lists match"],
+  ];
+  $("#kpis").innerHTML=k.map(([l,v,c,s])=>`<div class="panel kpi" style="--c:${c}"><div class="v">${v}</div><div class="l">${l}</div><div class="s">${esc(s)}</div></div>`).join("");
+  // hook warning
+  const noHook=S.servers.filter(s=>s.online&&s.info?.hook_installed===false);
+  $("#hookWarn").innerHTML=noHook.length?`<div class="banner">⚠ Attempt logging isn't hooked into the dialplan on ${noHook.map(s=>esc(s.name)).join(", ")}. Blocking still works; run <span class="mono">sudo blockguard-install-hook</span> there to log knocks.</div>`:"";
+  // bars
+  const now=Date.now()/1000, b=new Array(48).fill(0);
+  h24.forEach(h=>{const i=47-Math.floor((now-h.ts)/1800);if(i>=0&&i<48)b[i]++});
+  const mx=Math.max(1,...b);
+  $("#bars24").innerHTML=b.map((v,i)=>`<div style="height:${Math.max(2,v/mx*100)}%" data-t="${v} · ${new Date((now-(47-i)*1800)*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}"></div>`).join("");
+  $("#lastHit").innerHTML=S.hits[0]?`<span class="dot off pulse"></span> last: <b style="color:var(--tx)">${esc(S.hits[0].from)}</b> ${esc(S.hits[0].dir?.call||"")} · ${esc(S.hits[0].ip)} · ${ago(S.hits[0].ts)}`:"";
+  // top offenders
+  const wk=S.hits.filter(h=>h.ts>now-604800), cnt={};
+  wk.forEach(h=>{cnt[h.from]=cnt[h.from]||{n:0,ips:new Set(),h};cnt[h.from].n++;cnt[h.from].ips.add(h.ip)});
+  const top=Object.entries(cnt).sort((a,b)=>b[1].n-a[1].n).slice(0,7), tmx=top[0]?.[1].n||1;
+  $("#topOff").innerHTML=top.length?top.map(([n,o],i)=>`<li><span class="rank">${i+1}</span><span class="node" style="width:62px">${esc(n)}</span><span class="call" style="width:78px">${esc(o.h.dir?.call||"—")}</span><span class="bar2"><i style="width:${o.n/tmx*100}%"></i></span><span class="mono mut" style="width:90px;text-align:right">${o.n} · ${o.ips.size} IP</span></li>`).join(""):`<div class="empty">No blocked attempts this week. 🎉</div>`;
+  // sync health
+  $("#syncHealth").innerHTML=nodes.length?`<table><tr><th>Node</th><th>Server</th><th>Denylist</th><th>Coverage</th><th>Mode</th></tr>${nodes.map(n=>{
+    const d=Object.keys(denyOf(n.sid,n.node)).length, cov=union.length?d/union.length:1, am=allowCount(n.sid,n.node);
+    return `<tr><td class="node">${esc(n.node)} <span class="dim">${esc(n.meta.call||"")}</span></td><td class="mut">${esc(n.server.name)}</td><td class="mono">${d}</td><td><span class="cov"><i style="width:${cov*100}%"></i></span> <span class="mono dim">${Math.round(cov*100)}%</span></td><td>${am?`<span class="tag amb">allowlist (${am})</span>`:`<span class="tag grn">denylist</span>`}</td></tr>`}).join("")}</table>`:`<div class="empty">No nodes reporting.</div>`;
+  drawMap("mini");
+}
+
+let matrixCols=[];
+function renderMatrix(union){
+  const q=$("#qList").value.trim().toLowerCase(), fd=$("#fDrift").value, nodes=allNodes(); matrixCols=nodes;
+  let rows=union.map(u=>({...u,dir:dirInfo(u.target)}));
+  if(q)rows=rows.filter(r=>[r.target,r.comment,r.dir.call,r.dir.desc,r.dir.loc].join(" ").toLowerCase().includes(q));
+  if(fd==="drift")rows=rows.filter(r=>r.drift); if(fd==="full")rows=rows.filter(r=>!r.drift);
+  const hitsBy={};S.hits.forEach(h=>hitsBy[h.from]=(hitsBy[h.from]||0)+1);
+  const head=`<tr><th>Blocked node</th><th>Callsign · location</th><th>Reason</th><th>Knocks</th>${nodes.map(n=>`<th class="col"><span class="cn">${esc(n.node)}</span><span class="cs">${esc(n.server.name)}</span>${allowCount(n.sid,n.node)?'<span class="tag amb" title="Allowlist active: ASL3 ignores the denylist on this node">allow</span>':''}</th>`).join("")}<th></th></tr>`;
+  const body=rows.length?rows.map(r=>`<tr class="${r.drift?"drift":""}" data-t="${esc(r.target)}">
+    <td class="node">${esc(r.target)}</td>
+    <td><span class="call">${esc(r.dir.call||"—")}</span> <span class="mut">${esc(r.dir.loc||r.dir.desc||"")}</span></td>
+    <td class="mut">${esc(r.comment)}</td>
+    <td class="mono ${hitsBy[r.target]?"":"dim"}">${hitsBy[r.target]||0}</td>
+    ${nodes.map(n=>{const on=r.on.has(nodeKey(n.sid,n.node));return `<td style="text-align:center"><button class="cell ${on?"on":""} ${allowCount(n.sid,n.node)?"allowmode":""}" data-sid="${n.sid}" data-n="${esc(n.node)}" title="${on?"Blocked — click to unblock":"Not blocked — click to block"} on ${esc(n.node)}">${on?"✕":"·"}</button></td>`}).join("")}
+    <td style="white-space:nowrap">${r.drift?`<button class="btn sm amb" data-everywhere="${esc(r.target)}">Block everywhere</button>`:""} <button class="btn sm danger" data-unall="${esc(r.target)}" title="Remove from all nodes">✕</button></td></tr>`).join("")
+    :`<tr><td colspan="${5+nodes.length}"><div class="empty">${union.length?"Nothing matches the filter.":"No nodes are blocked yet. Hit “Block a node” to add one."}</div></td></tr>`;
+  $("#matrix").innerHTML=head+body;
+  $("#allowNote").textContent=nodes.some(n=>allowCount(n.sid,n.node))?"Nodes tagged “allow” have an active allowlist — ASL3 ignores the denylist there.":"";
+}
+
+$("#matrix").addEventListener("click",async e=>{
+  const c=e.target.closest(".cell"), ev=e.target.closest("[data-everywhere]"), un=e.target.closest("[data-unall]");
+  if(c){const t=c.closest("tr").dataset.t, on=c.classList.contains("on");
+    c.style.opacity=.4;
+    try{ if(on) await api(c.dataset.sid,"POST","deny/remove",{node:c.dataset.n,target:t});
+         else await api(c.dataset.sid,"POST","deny",{node:c.dataset.n,target:t,comment:blockedUnion().find(u=>u.target===t)?.comment});
+      toast(`${on?"Unblocked":"Blocked"} ${t} on ${c.dataset.n}`); await refresh();
+    }catch(err){toast(err.message,true);c.style.opacity=1}}
+  if(ev){await blockOn(ev.dataset.everywhere,blockedUnion().find(u=>u.target===ev.dataset.everywhere)?.comment||"blocked",allNodes());}
+  if(un){const t=un.dataset.unall; if(!await confirmBox(`Unblock ${t} everywhere?`,`Removes node ${t} from the denylist on every node in the fleet.`,"Unblock everywhere"))return;
+    const tg=allNodes().filter(n=>denyOf(n.sid,n.node)[t]!==undefined);
+    const res=await Promise.allSettled(tg.map(n=>api(n.sid,"POST","deny/remove",{node:n.node,target:t})));
+    toast(`Unblocked ${t} on ${res.filter(r=>r.status==="fulfilled").length}/${tg.length} nodes`,res.some(r=>r.status==="rejected")); refresh();}
+});
+$("#qList").oninput=()=>renderMatrix(blockedUnion()); $("#fDrift").onchange=()=>renderMatrix(blockedUnion());
+
+async function blockOn(target,comment,nodes,disc){
+  const res=await Promise.allSettled(nodes.map(n=>api(n.sid,"POST","deny",{node:n.node,target,comment})));
+  if(disc){for(const n of nodes){if((n.server.links?.[n.node]||[]).some(l=>l.peer===target)){try{await api(n.sid,"POST","disconnect",{node:n.node,target})}catch{}}}}
+  const ok=res.filter(r=>r.status==="fulfilled").length, bad=res.find(r=>r.status==="rejected");
+  toast(`Blocked ${target} on ${ok}/${nodes.length} nodes${bad?" — "+bad.reason.message:""}`,!!bad); await refresh();
+}
+
+/* ---- block modal */
+function nodeChips(el,checkedFn){el.innerHTML=allNodes().map(n=>`<label class="chip"><input type="checkbox" value="${n.sid}|${esc(n.node)}" ${checkedFn(n)?"checked":""}><span class="node">${esc(n.node)}</span><span class="dim">${esc(n.server.name)}</span></label>`).join("")||'<span class="dim">No nodes online.</span>'}
+const pickedNodes=el=>[...el.querySelectorAll("input:checked")].map(i=>{const [sid,node]=i.value.split("|");return allNodes().find(n=>n.sid===sid&&n.node===node)}).filter(Boolean);
+function openBlock(target="",comment=""){
+  $("#bTarget").value=target;$("#bComment").value=comment;nodeChips($("#bNodes"),()=>true);lookup();openM("#mBlock");setTimeout(()=>$(target?"#bComment":"#bTarget").focus(),50)}
+function lookup(){const t=$("#bTarget").value.trim(),d=t?dirInfo(t):{};$("#bLookup").innerHTML=d.call?`<span class="call">${esc(d.call)}</span> · ${esc(d.desc||"")} · ${esc(d.loc||"")}`:(t?"not in the local node directory":"&nbsp;")}
+$("#bTarget").oninput=lookup;
+$("#bAll").onclick=e=>{e.preventDefault();$$("#bNodes input").forEach(i=>i.checked=true)};
+$("#bNone").onclick=e=>{e.preventDefault();$$("#bNodes input").forEach(i=>i.checked=false)};
+$("#addBlockBtn").onclick=()=>openBlock();
+$("#bGo").onclick=async()=>{const t=$("#bTarget").value.trim();if(!/^\d{3,7}$/.test(t))return toast("Node number should be 3–7 digits",true);
+  const ns=pickedNodes($("#bNodes"));if(!ns.length)return toast("Pick at least one node",true);
+  $("#mBlock").classList.remove("open");await blockOn(t,$("#bComment").value||"blocked",ns,$("#bDisc").checked)};
+
+/* ---- sync modal */
+let syncMode="merge";
+function openSync(){const ns=allNodes();if(ns.length<2)return toast("Add another server or node first — sync needs at least two nodes",true);
+  const best=ns.slice().sort((a,b)=>Object.keys(denyOf(b.sid,b.node)).length-Object.keys(denyOf(a.sid,a.node)).length)[0];
+  $("#sSrc").innerHTML=ns.map(n=>`<option value="${n.sid}|${esc(n.node)}" ${n===best?"selected":""}>${esc(n.node)} · ${esc(n.server.name)} (${Object.keys(denyOf(n.sid,n.node)).length} entries)</option>`).join("");
+  fillTargets();$("#sDiff").textContent="Pick targets, then preview.";$("#sApply").disabled=true;openM("#mSync")}
+function fillTargets(){const src=$("#sSrc").value;nodeChips($("#sTargets"),n=>n.sid+"|"+n.node!==src);
+  $$("#sTargets input").forEach(i=>{if(i.value===src)i.closest(".chip").classList.add("hidden")});$("#sApply").disabled=true}
+$("#sSrc").onchange=fillTargets; $("#sTargets").onchange=()=>$("#sApply").disabled=true;
+$$("#sMode button").forEach(b=>b.onclick=()=>{$$("#sMode button").forEach(x=>x.classList.toggle("on",x===b));syncMode=b.dataset.m;$("#sApply").disabled=true});
+async function runSync(dry){const [sid,node]=$("#sSrc").value.split("|"), tg=pickedNodes($("#sTargets"));
+  if(!tg.length)return toast("Pick at least one target",true);
+  // the local agent coordinates the sync; translate "local" ids are fine as-is
+  const body={source:{server:sid,node},targets:tg.map(t=>({server:t.sid,node:t.node})),mode:syncMode,dry_run:dry};
+  try{const r=await api("local","POST","sync",body);
+    $("#sDiff").innerHTML=r.results.map(x=>{const s=S.servers.find(s=>s.id===x.server);const hd=`▸ ${x.node} · ${esc(s?.name||x.server)}`;
+      if(!x.ok)return `${hd}\n  <span class="r">error: ${esc(x.error)}</span>`;
+      if(!x.add.length&&!x.remove.length)return `${hd}\n  <span class="dim">already in sync</span>`;
+      return `${hd}\n${x.add.map(a=>`  <span class="a">+ ${a}  ${esc(dirInfo(a).call||"")}</span>`).join("\n")}${x.add.length&&x.remove.length?"\n":""}${x.remove.map(a=>`  <span class="r">− ${a}  ${esc(dirInfo(a).call||"")}</span>`).join("\n")}`}).join("\n\n")+(dry?"\n\n<span class='dim'>Preview only — click Apply to make these changes.</span>":"\n\n<span class='a'>✓ Applied.</span>");
+    $("#sApply").disabled=!dry||r.results.every(x=>!x.ok||(!x.add.length&&!x.remove.length));
+    if(!dry){toast("Sync complete");refresh()}
+  }catch(e){toast(e.message,true)}}
+$("#sPrev").onclick=()=>runSync(true); $("#sApply").onclick=()=>runSync(false);
+$("#syncBtn").onclick=openSync; $("#syncBtn2").onclick=openSync;
+
+/* ---- export / import */
+$("#exportBtn").onclick=()=>{const u=blockedUnion().map(r=>({node:r.target,comment:r.comment,call:dirInfo(r.target).call||"",blocked_on:[...r.on]}));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({exported:new Date().toISOString(),entries:u},null,2)],{type:"application/json"}));a.download="blockguard-blocklist.json";a.click()};
+$("#importBtn").onclick=()=>{$("#impText").value="";nodeChips($("#impNodes"),()=>true);openM("#mImport")};
+$("#impGo").onclick=async()=>{let items=[],txt=$("#impText").value.trim();
+  try{const j=JSON.parse(txt);items=(j.entries||j).map(e=>({target:String(e.node||e.target),comment:e.comment||"imported"}))}
+  catch{items=txt.split(/\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith("#")).map(l=>{const m=l.match(/^(\d{3,7})[\s,;]*(.*)$/);return m&&{target:m[1],comment:m[2]||"imported"}}).filter(Boolean)}
+  items=items.filter(i=>/^\d{3,7}$/.test(i.target)); const ns=pickedNodes($("#impNodes"));
+  if(!items.length||!ns.length)return toast("Nothing to import",true);
+  $("#mImport").classList.remove("open");
+  const res=await Promise.allSettled(ns.map(n=>api(n.sid,"POST","deny/bulk",{node:n.node,add:items,remove:[]})));
+  toast(`Imported ${items.length} entries to ${res.filter(r=>r.status==="fulfilled").length}/${ns.length} nodes`);refresh()};
+
+/* ---- intrusions */
+function filteredHits(){const q=$("#qHit").value.trim().toLowerCase(), since=S.range?Date.now()/1000-S.range:0;
+  return S.hits.filter(h=>h.ts>=since&&(!q||[h.ip,h.from,h.node,h.dir?.call,h.dir?.loc,h.geo?.country,h.geo?.city,h.geo?.regionName,h.geo?.isp,h.server].join(" ").toLowerCase().includes(q)))}
+function renderHits(newOnes=[]){
+  const rows=filteredHits(), nk=new Set(newOnes.map(h=>h.ts+h.ip+h.from)), union=blockedUnion(), nodesN=allNodes().length;
+  $("#hitSummary").textContent=`${rows.length} attempts · ${new Set(rows.map(h=>h.ip)).size} IPs · ${new Set(rows.map(h=>h.from)).size} nodes`;
+  $("#hitTable").innerHTML=`<tr><th>When</th><th>From node</th><th>Callsign</th><th>Tried</th><th>IP address</th><th>Location</th><th>ISP / network</th><th>Status</th><th></th></tr>`+
+   (rows.slice(0,800).map(h=>{const g=h.geo||{},u=union.find(u=>u.target===h.from),full=u&&u.on.size>=nodesN;
+    const loc=g.city?[g.city,g.regionName,g.country].filter(Boolean).join(", "):(g.country||(DEMO?"":"looking up…"));
+    return `<tr class="${nk.has(h.ts+h.ip+h.from)?"newrow":""}"><td class="mono mut" title="${fmtT(h.ts)}">${ago(h.ts)}</td>
+    <td class="node">${esc(h.from)}</td><td><span class="call">${esc(h.dir?.call||"—")}</span></td>
+    <td class="mono">${esc(h.node)} <span class="dim">${esc(h.server)}</span></td>
+    <td class="mono"><a href="https://ipinfo.io/${encodeURIComponent(h.ip)}" target="_blank" rel="noopener">${esc(h.ip)}</a></td>
+    <td><span class="flag">${flag(g.countryCode)}</span>${esc(loc)}</td><td class="mut">${esc(g.isp||g.org||"")}${g.as?`<div class="dim mono" style="font-size:11px">${esc(g.as)}</div>`:""}</td>
+    <td>${h.reason==="allow"?'<span class="tag amb">not on allowlist</span>':'<span class="tag red">denied</span>'}</td>
+    <td>${full?'<span class="tag grn">blocked everywhere</span>':`<button class="btn sm amb" data-blk="${esc(h.from)}">Block everywhere</button>`}</td></tr>`}).join("")||`<tr><td colspan="9"><div class="empty">No blocked connect attempts in this window.</div></td></tr>`);
+  drawMap("full");
+}
+$("#hitTable").addEventListener("click",e=>{const b=e.target.closest("[data-blk]");if(b)blockOn(b.dataset.blk,"knocked "+fmtT(Date.now()/1000).split(",")[0],allNodes())});
+$$("#rangeSeg button").forEach(b=>b.onclick=()=>{$$("#rangeSeg button").forEach(x=>x.classList.toggle("on",x===b));S.range=+b.dataset.r;renderHits()});
+$("#qHit").oninput=()=>renderHits();
+$("#csvBtn").onclick=()=>{const rows=filteredHits(),c=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const csv=["time,server,node,from,callsign,ip,country,region,city,isp,as,reason",...rows.map(h=>[new Date(h.ts*1000).toISOString(),h.server,h.node,h.from,h.dir?.call,h.ip,h.geo?.country,h.geo?.regionName,h.geo?.city,h.geo?.isp,h.geo?.as,h.reason].map(c).join(","))].join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="blockguard-attempts.csv";a.click()};
+
+/* ---- maps */
+const maps={};
+function drawMap(which){
+  if(typeof L==="undefined")return;
+  const id=which==="mini"?"miniMap":"map", el=document.getElementById(id);
+  if(!el||el.offsetParent===null)return;
+  if(!maps[which]){
+    const m=L.map(id,{worldCopyJump:true,zoomControl:which!=="mini",attributionControl:true,scrollWheelZoom:which!=="mini"}).setView([30,-40],which==="mini"?1:2);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",{maxZoom:16,attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(m);
+    maps[which]={m,layer:L.layerGroup().addTo(m),fitted:false};
+    L.marker([42.96,-78.70],{icon:L.divIcon({className:"",html:'<div class="home" style="width:12px;height:12px"></div>',iconSize:[12,12]})}).addTo(m).bindPopup("<b>Home fleet</b><br>Buffalo, NY");
+  }
+  const mm=maps[which]; mm.layer.clearLayers();
+  const hits=which==="mini"?S.hits.filter(h=>h.ts>Date.now()/1000-604800):filteredHits(), grp={};
+  hits.forEach(h=>{const g=h.geo;if(!g||g.lat==null)return;const k=g.lat.toFixed(1)+","+g.lon.toFixed(1);(grp[k]=grp[k]||{g,list:[]}).list.push(h)});
+  const pts=[];
+  Object.values(grp).forEach(({g,list})=>{const n=list.length,sz=Math.min(34,10+Math.sqrt(n)*5);pts.push([g.lat,g.lon]);
+    const ipset=[...new Set(list.map(h=>h.ip))], nodes=[...new Set(list.map(h=>h.from+(h.dir?.call?" "+h.dir.call:"")))];
+    L.polyline([[42.96,-78.70],[g.lat,g.lon]],{color:"#ff4d5e",weight:1,opacity:.25,dashArray:"3 6"}).addTo(mm.layer);
+    L.marker([g.lat,g.lon],{icon:L.divIcon({className:"",html:`<div class="blip" style="width:${sz}px;height:${sz}px"></div>`,iconSize:[sz,sz]})}).addTo(mm.layer)
+      .bindPopup(`<div style="min-width:200px"><b>${flag(g.countryCode)} ${esc([g.city,g.regionName,g.country].filter(Boolean).join(", "))}</b><div class="mut" style="font-size:12px;margin:2px 0 8px">${esc(g.isp||"")}</div><div class="mono" style="font-size:12px">${n} attempt${n>1?"s":""}<br>IP: ${ipset.slice(0,4).map(esc).join(", ")}${ipset.length>4?"…":""}<br>Node: ${nodes.slice(0,4).map(esc).join(", ")}</div><div style="font-size:11px;margin-top:6px" class="dim">last ${ago(Math.max(...list.map(h=>h.ts)))}</div></div>`)});
+  if(pts.length&&!mm.fitted&&which!=="mini"){mm.m.fitBounds(L.latLngBounds([...pts,[42.96,-78.70]]).pad(.3),{maxZoom:5});mm.fitted=true}
+  setTimeout(()=>mm.m.invalidateSize(),60);
+}
+
+/* ---- links */
+function renderLinks(){
+  const blocked=new Set(blockedUnion().map(u=>u.target));
+  $("#linkGrid").innerHTML=S.servers.map(s=>`<div class="srvcard"><h3><span class="dot ${s.online?"":"off"}"></span>${esc(s.name)} <span class="dim mono" style="font-size:12px;font-weight:400">${esc(s.isLocal?"local":s.url||"")}</span></h3>
+   ${!s.online?`<div class="empty">Offline — ${esc(s.error||"unreachable")}</div>`:(s.info.nodes||[]).map(n=>{const ls=s.links?.[n.node]||[];
+    return `<div class="nodehead"><span class="tag cyn">NODE ${esc(n.node)}</span><span class="mut">${esc(n.call||"")} ${esc(n.desc||"")}</span><span style="flex:1"></span><span class="mono dim">${ls.length} link${ls.length!==1?"s":""}</span></div>
+    ${ls.length?`<table><tr><th>Peer</th><th>Callsign</th><th>Dir</th><th>Up</th><th>IP</th><th></th></tr>${ls.map(l=>`<tr><td class="node">${esc(l.peer)}</td><td><span class="call">${esc(l.call||"—")}</span> <span class="dim">${esc(l.loc||"")}</span></td><td><span class="tag ${l.direction==="IN"?"amb":"cyn"}">${esc(l.direction)}</span></td><td class="mono mut">${esc(l.time)}</td><td class="mono dim">${esc(l.ip)}</td>
+      <td style="white-space:nowrap;text-align:right"><button class="btn sm ghost" data-disc="${s.id}|${esc(n.node)}|${esc(l.peer)}" title="Disconnect">⏏</button> ${blocked.has(l.peer)?'<span class="tag red">blocked</span>':`<button class="btn sm danger" data-lblk="${esc(l.peer)}">Block</button>`}</td></tr>`).join("")}</table>`:`<div class="dim" style="font-size:13px;padding:6px 0 4px">No links.</div>`}`}).join("")}</div>`).join("");
+}
+$("#linkGrid").addEventListener("click",async e=>{const d=e.target.closest("[data-disc]"),b=e.target.closest("[data-lblk]");
+  if(d){const [sid,node,peer]=d.dataset.disc.split("|");try{await api(sid,"POST","disconnect",{node,target:peer});toast(`Disconnected ${peer} from ${node}`);refresh()}catch(err){toast(err.message,true)}}
+  if(b)openBlock(b.dataset.lblk,"")});
+
+/* ---- fleet */
+function renderFleet(){
+  $("#fleetTable").innerHTML=`<tr><th>Status</th><th>Name</th><th>Agent URL</th><th>AllStar nodes</th><th>Version</th><th>Knock logging</th><th>Notes</th><th></th></tr>`+S.servers.map(s=>`<tr>
+   <td><span class="dot ${s.online?"":"off"}" style="display:inline-block"></span> <span class="mono dim" style="font-size:12px">${s.online?"online":"offline"}</span></td>
+   <td><b>${esc(s.name)}</b> ${s.isLocal?'<span class="tag cyn">this server</span>':""}</td>
+   <td class="mono mut">${esc(s.isLocal?location.host+location.pathname.replace(/[^/]*$/,""):s.url)}</td>
+   <td>${(s.info?.nodes||[]).map(n=>`<span class="tag">${esc(n.node)}${n.call?" · "+esc(n.call):""}</span>`).join(" ")||`<span class="dim">${esc(s.error||"—")}</span>`}</td>
+   <td class="mono dim">${esc(s.info?.version||"")}</td>
+   <td>${s.info?.hook_installed===true?'<span class="tag grn">hooked</span>':s.info?.hook_installed===false?'<span class="tag amb">not hooked</span>':'<span class="dim">—</span>'}</td>
+   <td class="mut">${esc(s.notes||"")}</td>
+   <td style="white-space:nowrap;text-align:right">${s.isLocal?"":`<button class="btn sm" data-edit="${s.id}">Edit</button> <button class="btn sm danger" data-del="${s.id}">Delete</button>`}</td></tr>`).join("");
+}
+let editing=null;
+function openSrv(s){editing=s||null;$("#srvTitle").textContent=s?"Edit "+s.name:"Add remote server";$("#srvName").value=s?.name||"";$("#srvUrl").value=s?.url||"";$("#srvTok").value="";$("#srvNotes").value=s?.notes||"";
+  $("#srvTokHint").textContent=s?"Leave blank to keep the saved token.":"";$("#srvTest").textContent="";openM("#mSrv")}
+$("#addSrvBtn").onclick=()=>openSrv();
+$("#fleetTable").addEventListener("click",async e=>{const ed=e.target.closest("[data-edit]"),dl=e.target.closest("[data-del]");
+  if(ed)openSrv(S.servers.find(s=>s.id===ed.dataset.edit));
+  if(dl){const s=S.servers.find(x=>x.id===dl.dataset.del);if(!await confirmBox(`Remove ${s.name}?`,"Removes it from this dashboard. Nothing changes on the remote server — its blocklists stay as they are.","Remove"))return;
+    await api("local","POST","fleet/delete",{id:s.id});toast(`Removed ${s.name}`);refresh()}});
+$("#srvTestBtn").onclick=async()=>{$("#srvTest").textContent="testing…";
+  try{const r=await api("local","POST","fleet/test",{url:$("#srvUrl").value.trim(),token:$("#srvTok").value.trim(),id:editing?.id});
+    $("#srvTest").innerHTML=r.ok?`<span style="color:var(--green)">✓ ${esc(r.info.server)} · nodes ${(r.info.nodes||[]).map(n=>esc(n.node)).join(", ")} · v${esc(r.info.version)}</span>`:`<span style="color:var(--red)">✕ ${esc(r.info?.error||"HTTP "+r.status)}</span>`}
+  catch(e){$("#srvTest").innerHTML=`<span style="color:var(--red)">✕ ${esc(e.message)}</span>`}};
+$("#srvSave").onclick=async()=>{const b={id:editing?.id,name:$("#srvName").value.trim(),url:$("#srvUrl").value.trim(),token:$("#srvTok").value.trim(),notes:$("#srvNotes").value.trim()};
+  if(!b.name||!b.url)return toast("Name and URL are required",true); if(!editing&&!b.token)return toast("Paste the remote agent's token",true);
+  try{await api("local","POST","fleet",b);$("#mSrv").classList.remove("open");toast(editing?"Saved":"Added "+b.name);refresh()}catch(e){toast(e.message,true)}};
+
+/* ---- audit */
+async function renderAudit(){
+  const rows=(await Promise.all(S.servers.filter(s=>s.online).map(s=>api(s.id,"GET","audit").then(r=>r.audit.map(a=>({...a,server:s.name}))).catch(()=>[])))).flat().sort((a,b)=>b.ts-a.ts).slice(0,500);
+  const lbl={deny_add:["block","red"],deny_remove:["unblock","grn"],disconnect:["disconnect","amb"],sync:["sync","cyn"],fleet_save:["server saved",""],fleet_delete:["server removed",""],hits_clear:["log cleared",""]};
+  $("#auditTable").innerHTML=`<tr><th>When</th><th>Server</th><th>Action</th><th>Node</th><th>Target</th><th>Detail</th><th>By</th></tr>`+(rows.map(a=>{const [t,c]=lbl[a.action]||[a.action,""];
+    return `<tr><td class="mono mut" title="${fmtT(a.ts)}">${ago(a.ts)}</td><td>${esc(a.server)}</td><td><span class="tag ${c}">${esc(t)}</span></td><td class="node">${esc(a.node||"")}</td><td class="node">${esc(a.target||"")} <span class="call">${esc(a.target?dirInfo(a.target).call||"":"")}</span></td><td class="mut">${esc(a.comment||a.name||(a.mode?a.mode+(a.dry_run?" (preview)":"")+" → "+a.targets+" target(s)":""))}</td><td class="dim">${esc(a.by||"")}</td></tr>`}).join("")||`<tr><td colspan="7"><div class="empty">No changes recorded yet.</div></td></tr>`);
+}
+
+/* ---- tabs, clock, login */
+function show(t){S.tab=t;$$("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));$$("section").forEach(s=>s.classList.toggle("hidden",s.id!=="v-"+t));
+  if(t==="intrusions")drawMap("full");if(t==="overview")drawMap("mini");if(t==="audit")renderAudit();history.replaceState(null,"","#"+t)}
+$$("#tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t)); $$("[data-goto]").forEach(b=>b.onclick=()=>show(b.dataset.goto));
+setInterval(()=>$("#clock").textContent=new Date().toLocaleTimeString([], {hour12:false})+" L",1000);
+$("#refreshBtn").onclick=refresh;
+$("#logoutBtn").onclick=()=>{localStorage.removeItem("bg_token");location.reload()};
+function showLogin(err){$("#tokErr").textContent=err||"";$("#login").classList.add("open");setTimeout(()=>$("#tokIn").focus(),50)}
+$("#tokGo").onclick=async()=>{TOKEN=$("#tokIn").value.trim();localStorage.setItem("bg_token",TOKEN);$("#login").classList.remove("open");start()};
+$("#tokIn").onkeydown=e=>{if(e.key==="Enter")$("#tokGo").click()};
+$("#demoBtn").onclick=()=>{DEMO=true;$("#login").classList.remove("open");$("#demoPill").style.display="";start()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")$$(".modal.open").forEach(m=>m.classList.remove("open"));
+  if(e.key==="b"&&!e.target.closest("input,textarea,select")&&!$$(".modal.open").length){e.preventDefault();openBlock()}});
+
+let timer;
+async function start(){await refresh();clearInterval(timer);timer=setInterval(refresh,DEMO?8000:15000);
+  const h=location.hash.slice(1);if(h&&$("#v-"+h))show(h)}
+
+/* ====================================================================== demo backend */
+const Demo=(()=>{
+  const now=()=>Math.floor(Date.now()/1000);
+  const dir={"52515":["N2UGS","THE MIGHTY 444 Hub","Buffalo, NY"],"1996":["N2UGS","KEB98 Weather","Buffalo, NY"],"1997":["N2UGS","Portable Pi","Amherst, NY"],
+   "41223":["KD8XYZ","Hub Node","Toledo, OH"],"29999":["W1ABC","Repeater 147.0","Boston, MA"],"50111":["VK2QQ","Sydney Link","Sydney, AU"],"2000":["N2UGS","Parrot","Buffalo, NY"],
+   "48810":["KC3ZZT","Mobile node","Erie, PA"],"53377":["WB9QRS","Kerchunk Central","Gary, IN"],"27140":["G4XYZ","UK Gateway","Leeds, UK"],"46601":["DL1ABC","Hub","Munich, DE"],
+   "55102":["KO4AAA","Hotspot","Atlanta, GA"],"3012345":["EA4ZZ-L","EchoLink","Madrid, ES"],"49001":["W2QQQ","Hub","Rochester, NY"],"28880":["N0PE","Test node","Denver, CO"],"51515":["VE3XYZ","Toronto Link","Toronto, ON"]};
+  const D=t=>dir[t]?{call:dir[t][0],desc:dir[t][1],loc:dir[t][2]}:{};
+  const geo={
+   "73.45.12.201":{country:"United States",countryCode:"US",regionName:"Ohio",city:"Toledo",lat:41.65,lon:-83.54,isp:"Charter Communications",as:"AS10796 Charter"},
+   "24.61.200.9":{country:"United States",countryCode:"US",regionName:"Massachusetts",city:"Boston",lat:42.36,lon:-71.06,isp:"Comcast Cable",as:"AS7922 Comcast"},
+   "98.213.4.77":{country:"United States",countryCode:"US",regionName:"Indiana",city:"Gary",lat:41.59,lon:-87.35,isp:"Comcast Cable",as:"AS7922 Comcast"},
+   "86.12.155.3":{country:"United Kingdom",countryCode:"GB",regionName:"England",city:"Leeds",lat:53.80,lon:-1.55,isp:"Virgin Media",as:"AS5089 Virgin Media"},
+   "91.64.22.180":{country:"Germany",countryCode:"DE",regionName:"Bavaria",city:"Munich",lat:48.14,lon:11.58,isp:"Vodafone GmbH",as:"AS3209 Vodafone"},
+   "83.44.101.12":{country:"Spain",countryCode:"ES",regionName:"Madrid",city:"Madrid",lat:40.42,lon:-3.70,isp:"Telefonica de Espana",as:"AS3352 Telefonica"},
+   "45.77.130.11":{country:"Japan",countryCode:"JP",regionName:"Tokyo",city:"Tokyo",lat:35.68,lon:139.69,isp:"Vultr Holdings",as:"AS20473 Choopa"},
+   "167.99.4.250":{country:"Netherlands",countryCode:"NL",regionName:"North Holland",city:"Amsterdam",lat:52.37,lon:4.90,isp:"DigitalOcean",as:"AS14061 DigitalOcean"},
+   "71.185.33.90":{country:"United States",countryCode:"US",regionName:"Pennsylvania",city:"Erie",lat:42.13,lon:-80.09,isp:"Verizon Fios",as:"AS701 Verizon"},
+   "177.38.12.4":{country:"Brazil",countryCode:"BR",regionName:"Sao Paulo",city:"Sao Paulo",lat:-23.55,lon:-46.63,isp:"Vivo",as:"AS26599 Telefonica Brasil"},
+   "139.59.88.21":{country:"India",countryCode:"IN",regionName:"Karnataka",city:"Bengaluru",lat:12.97,lon:77.59,isp:"DigitalOcean",as:"AS14061 DigitalOcean"},
+   "50.20.144.8":{country:"United States",countryCode:"US",regionName:"Colorado",city:"Denver",lat:39.74,lon:-104.99,isp:"Lumen",as:"AS209 Lumen"}};
+  const offenders=[["41223","73.45.12.201",9],["53377","98.213.4.77",14],["29999","24.61.200.9",5],["27140","86.12.155.3",4],["46601","91.64.22.180",3],["3012345","83.44.101.12",3],["55102","45.77.130.11",6],["55102","167.99.4.250",4],["48810","71.185.33.90",5],["28880","177.38.12.4",2],["28880","139.59.88.21",3],["28880","50.20.144.8",2]];
+  const srv={
+   local:{info:{version:"1.0.0",server:"asl52515",hook_installed:true,nodes:[{node:"52515",...D("52515")}]},
+     db:{"52515":{deny:{"41223":"spam keyups","53377":"kerchunker","29999":"stuck carrier","27140":"abuse","55102":"scanner bot","3012345":"echolink troll","48810":"open mic","46601":"loops audio"},allow:{}}},
+     links:{"52515":[{peer:"2000",ip:"127.0.0.1",reconnects:"0",direction:"OUT",time:"02:11:09",state:"ESTABLISHED"},{peer:"49001",ip:"66.67.12.40",reconnects:"0",direction:"IN",time:"00:42:51",state:"ESTABLISHED"},{peer:"51515",ip:"99.230.4.18",reconnects:"2",direction:"IN",time:"00:05:12",state:"ESTABLISHED"}]},audit:[]},
+   w1996:{info:{version:"1.0.0",server:"weather-1996",hook_installed:true,nodes:[{node:"1996",...D("1996")}]},
+     db:{"1996":{deny:{"41223":"spam keyups","53377":"kerchunker","29999":"stuck carrier","55102":"scanner bot"},allow:{}}},
+     links:{"1996":[{peer:"52515",ip:"192.168.35.199",reconnects:"0",direction:"IN",time:"14:02:44",state:"ESTABLISHED"}]},audit:[]},
+   pi1997:{info:{version:"1.0.0",server:"portable-pi",hook_installed:false,nodes:[{node:"1997",...D("1997")}]},
+     db:{"1997":{deny:{"53377":"kerchunker","28880":"brute connects"},allow:{}}},links:{"1997":[]},audit:[]}};
+  const fleet=[{id:"w1996",name:"Weather 1996",url:"http://192.168.35.17:8732",notes:"KEB98 NOAA audio",has_token:true},{id:"pi1997",name:"Portable Pi",url:"http://192.168.35.60:8732",notes:"go-kit",has_token:true}];
+  const hits={local:[],w1996:[],pi1997:[]};
+  let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+  offenders.forEach(([from,ip,n])=>{for(let i=0;i<n;i++){const sid=["local","local","w1996","pi1997"][Math.floor(rnd()*4)];const node=srv[sid].info.nodes[0].node;
+    hits[sid].push({ts:now()-Math.floor(rnd()*rnd()*86400*6),node,from,ip,reason:"deny"})}});
+  for(const k in hits)hits[k].sort((a,b)=>a.ts-b.ts);
+  const enrich=h=>({...h,geo:geo[h.ip]||{},dir:D(h.from)});
+  setInterval(()=>{if(rnd()<.5){const [from,ip]=offenders[Math.floor(rnd()*offenders.length)];hits.local.push({ts:now(),node:"52515",from,ip,reason:"deny"})}},9000);
+  const lst=s=>{const o={};for(const n in s.db){const d=s.db[n];o[n]={deny:{...d.deny},allow:{...d.allow},info:Object.fromEntries([...Object.keys(d.deny),...Object.keys(d.allow)].map(t=>[t,D(t)]))}}return {server:s.info.server,nodes:o}};
+  const aud=(s,action,o)=>s.audit.unshift({ts:now(),action,...o});
+  async function call(sid,method,path,body){
+    await new Promise(r=>setTimeout(r,60+Math.random()*120));
+    const s=srv[sid]; if(!s)throw new Error("unknown server");
+    const p=path.split("?")[0];
+    if(p==="info")return {...s.info,time:now()};
+    if(p==="fleet"&&method==="GET")return {servers:fleet};
+    if(p==="lists")return lst(s);
+    if(p==="links"){const o={};for(const n in s.links)o[n]=s.links[n].map(l=>({...l,...D(l.peer)}));return {links:o}}
+    if(p==="hits")return {hits:hits[sid].slice().reverse().map(enrich),pending_geo:0};
+    if(p==="audit")return {audit:s.audit};
+    if(p==="deny"){s.db[body.node].deny[body.target]=body.comment||"blocked";aud(s,"deny_add",{node:body.node,target:body.target,comment:body.comment,by:"dashboard"});return {ok:true}}
+    if(p==="deny/remove"){delete s.db[body.node].deny[body.target];aud(s,"deny_remove",{node:body.node,target:body.target,by:"dashboard"});return {ok:true}}
+    if(p==="deny/bulk"){(body.add||[]).forEach(a=>{s.db[body.node].deny[a.target]=a.comment;aud(s,"deny_add",{node:body.node,target:a.target,comment:a.comment,by:"sync"})});(body.remove||[]).forEach(t=>{delete s.db[body.node].deny[t];aud(s,"deny_remove",{node:body.node,target:t,by:"sync"})});return {ok:true}}
+    if(p==="disconnect"){s.links[body.node]=s.links[body.node].filter(l=>l.peer!==body.target);aud(s,"disconnect",{node:body.node,target:body.target,by:"dashboard"});return {ok:true}}
+    if(p==="fleet"&&method==="POST"){if(body.id){Object.assign(fleet.find(f=>f.id===body.id),{name:body.name,url:body.url,notes:body.notes})}
+      else{const id=Math.random().toString(16).slice(2,10);fleet.push({id,name:body.name,url:body.url,notes:body.notes,has_token:true});
+        const nn=String(1990+fleet.length);dir[nn]=["N2UGS",body.name,"Buffalo, NY"];srv[id]={info:{version:"1.0.0",server:body.name.toLowerCase().replace(/\W+/g,"-"),hook_installed:true,nodes:[{node:nn,...D(nn)}]},db:{[nn]:{deny:{},allow:{}}},links:{[nn]:[]},audit:[]};hits[id]=[]}
+      aud(srv.local,"fleet_save",{name:body.name});return {ok:true}}
+    if(p==="fleet/delete"){const i=fleet.findIndex(f=>f.id===body.id);if(i>=0)fleet.splice(i,1);aud(srv.local,"fleet_delete",{});return {ok:true}}
+    if(p==="fleet/test")return {ok:true,status:200,info:{server:"demo-remote",version:"1.0.0",nodes:[{node:"1998"}]}};
+    if(p==="sync"){const src=srv[body.source.server].db[body.source.node].deny;
+      const results=body.targets.map(t=>{const cur=srv[t.server].db[t.node].deny;const add=Object.keys(src).filter(k=>!(k in cur)),remove=body.mode==="mirror"?Object.keys(cur).filter(k=>!(k in src)):[];
+        if(!body.dry_run){add.forEach(k=>cur[k]=src[k]);remove.forEach(k=>delete cur[k]);[...add].forEach(k=>aud(srv[t.server],"deny_add",{node:t.node,target:k,comment:src[k],by:"sync"}))}
+        return {server:t.server,node:t.node,add,remove,ok:true}});
+      aud(srv.local,"sync",{mode:body.mode,dry_run:body.dry_run,targets:body.targets.length});return {mode:body.mode,dry_run:body.dry_run,results}}
+    throw new Error("demo: not implemented "+p);
+  }
+  return {call};
+})();
+
+/* ---- boot */
+if(location.protocol.startsWith("http"))$("#amLink").href=`${location.protocol}//${location.hostname}/allmon3/`;
+if(new URLSearchParams(location.search).has("demo")||location.protocol==="file:"){DEMO=true;$("#demoPill").style.display="";start()}
+else if(!TOKEN)showLogin(); else start();
+</script>
+</body>
+</html>

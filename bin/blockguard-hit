@@ -1,0 +1,12 @@
+#!/bin/sh
+# NX BlockGuard — called from the Asterisk dialplan when a blocked node tries to connect.
+# Usage: blockguard-hit <local-node> <caller-node> <peer-ip> <reason>
+# Inputs are already FILTER()ed to digits / IP chars in the dialplan; filter again here.
+LOG=/var/lib/blockguard/hits.jsonl
+node=$(printf '%s' "$1" | tr -cd '0-9')
+from=$(printf '%s' "$2" | tr -cd '0-9')
+ip=$(printf '%s' "$3" | tr -cd '0-9a-fA-F.:')
+reason=$(printf '%s' "$4" | tr -cd 'a-z')
+[ -n "$from" ] || exit 0
+printf '{"ts":%s,"node":"%s","from":"%s","ip":"%s","reason":"%s"}\n' \
+  "$(date +%s)" "$node" "$from" "$ip" "${reason:-deny}" >> "$LOG"

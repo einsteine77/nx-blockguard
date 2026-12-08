@@ -1,0 +1,84 @@
+# NX BlockGuard
+
+Fleet-wide blocklist manager for **AllStarLink 3** nodes — a companion to Allmon3 / [Allmon3 NX](https://github.com/einsteine77/allmon3-nx).
+
+![Overview](docs/screenshots/overview.png)
+
+- **Blocklist matrix** — every blocked node down the side, every node in your fleet across the top. Click a cell to block/unblock. Rows that are blocked on some nodes but not others get an amber edge.
+- **Sync** — copy one node's denylist to any others. *Merge* adds what's missing; *Mirror* makes an exact copy (also removes extras). Always previews first.
+- **Remote nodes** — add, edit, test and delete remote servers. Each runs the same agent; the dashboard reaches them through your local agent, so their tokens never reach the browser.
+- **Intrusions** — every blocked connect attempt with time, node, callsign, **IP, city/region/country, ISP and ASN**, on a live world map. One click blocks the offender everywhere. CSV export.
+- **Live links** — current connections on every node, with disconnect and block buttons.
+- **Audit trail** — who blocked, unblocked, synced or disconnected what, and when.
+- Import/export blocklists; keyboard shortcut **B** opens "Block a node".
+
+| Blocklist matrix | Blocked attempts |
+|---|---|
+| ![Blocklists](docs/screenshots/lists.png) | ![Intrusions](docs/screenshots/intrusions.png) |
+| **Sync preview** | **Live links** |
+| ![Sync](docs/screenshots/sync.png) | ![Links](docs/screenshots/links.png) |
+
+*Screenshots use sample data. Open the dashboard with `?demo` added to the URL to explore it without touching your nodes.*
+
+It uses the stock ASL3 access lists (`denylist/<node>` and `allowlist/<node>` in the Asterisk database), so anything you do here also shows up in `asl-menu`, and the reverse.
+
+## Install (on each ASL3 server)
+
+```bash
+git clone https://github.com/einsteine77/nx-blockguard.git
+cd nx-blockguard
+sudo ./install.sh
+```
+
+The installer prints the dashboard URL and this server's **token**. Open `http://<node-ip>/blockguard/` and paste the token.
+
+To manage more servers, install on each one, then on your main dashboard go to **Nodes & servers → Add remote server** and enter its agent URL (`http://<ip>:8732`) and token.
+
+Options: `--no-hook` (don't touch `extensions.conf`), `--no-apache` (skip the `/blockguard/` proxy; use port 8732 directly).
+
+## Knock logging (blocked attempts + IP + location)
+
+ASL3 rejects denied nodes silently, so the installer adds a one-line `Gosub` at the top of `[radio-secure]` in `/etc/asterisk/extensions.conf` plus a small `[blockguard-log]` context. It only **logs**; ASL3's own checks still decide who gets in. A timestamped backup of `extensions.conf` is written first.
+
+```bash
+sudo blockguard-install-hook            # add
+sudo blockguard-install-hook --remove   # take it out again
+sudo blockguard-install-hook --dry-run  # show the result without saving
+```
+
+If your `[radio-secure]` is heavily customized, the script stops and tells you which line to add by hand.
+
+IP geolocation uses the free ip-api.com batch endpoint (results are cached in `/var/lib/blockguard/geocache.json`). Turn it off with `"geo_enabled": false` in the config. Callsigns come from the ASL3 node directory at `/var/lib/asterisk/astdb.txt`.
+
+## Config — `/etc/blockguard/config.json`
+
+| key | default | |
+|---|---|---|
+| `bind` / `port` | `0.0.0.0` / `8732` | listen address |
+| `token` | generated | required on every API call (`X-BG-Token` header) |
+| `server_name` | hostname | label in the dashboard |
+| `nodes` | auto | override node detection, e.g. `["52515"]` |
+| `geo_enabled` | `true` | IP geolocation lookups |
+| `max_hits` | `20000` | knock-log lines kept |
+
+`sudo systemctl restart blockguard` after editing.
+
+## Notes
+
+- **Allowlist mode:** if a node has any allowlist entries, ASL3 ignores its denylist. The dashboard tags those nodes "allow" and logs rejected callers as *not on allowlist*.
+- **Security:** the agent speaks plain HTTP with a token. Keep port 8732 on your LAN/VPN. Don't port-forward it.
+- **Files:** agent `/opt/blockguard`, data `/var/lib/blockguard` (knock log, fleet list, audit, geo cache), logs `journalctl -u blockguard`.
+- **Uninstall:** `sudo ./uninstall.sh` (add `--purge` to drop the logs). Your denylists stay in AstDB.
+
+## API (for scripts)
+
+All calls need `X-BG-Token`. `GET /api/v1/info | lists | links | hits?limit=&since= | audit | fleet` ·
+`POST /api/v1/deny {node,target,comment}` · `deny/remove {node,target}` · `deny/bulk {node,add:[{target,comment}],remove:[]}` ·
+`disconnect {node,target}` · `sync {source:{server,node},targets:[…],mode:"merge"|"mirror",dry_run}` ·
+`fleet {id?,name,url,token,notes}` · `fleet/delete {id}` · `fleet/test {url,token}` · `/api/v1/remote/<id>/<any path>` proxies to a fleet server.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+73 de N2UGS

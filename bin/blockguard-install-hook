@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""
+NX BlockGuard — add (or remove) the knock-logging hook in /etc/asterisk/extensions.conf.
+
+It inserts ONE line at the top of the stock ASL3 [radio-secure] context:
+
+    same => n,Gosub(blockguard-log,s,1(${EXTEN},${FILTER(0-9,${CALLERID(num)})}))
+
+and appends a [blockguard-log] context. The hook only *logs*; ASL3's own
+allow/deny checks still decide who gets in. A timestamped backup is written
+first, and the dialplan is reloaded afterwards.
+
+Usage:  sudo blockguard-install-hook [--remove] [--file /etc/asterisk/extensions.conf] [--dry-run]
+"""
+import argparse, re, shutil, subprocess, sys, time
+
+HOOK_LINE = " same => n,Gosub(blockguard-log,s,1(${EXTEN},${FILTER(0-9,${CALLERID(num)})})) ; NX-BLOCKGUARD\n"
+CONTEXT = r"""
+; ---- BEGIN NX-BLOCKGUARD (managed by blockguard-install-hook; remove with --remove)
+[blockguard-log]
+; Logs connect attempts that ASL3's allowlist/denylist will reject.
+; ARG1 = local node, ARG2 = caller node (digits only)
+exten => s,1,Set(BG_NODE=${FILTER(0-9,${ARG1})})
+ same => n,Set(BG_FROM=${FILTER(0-9,${ARG2})})
+ same => n,Set(BG_IP=)
+ same => n,GotoIf($["${CHANNEL(channeltype)}" != "IAX2"]?chk)
+ same => n,Set(BG_IP=${FILTER(0-9a-fA-F.:,${CHANNEL(peerip)})})
+ same => n,GotoIf($["${BG_IP}" = "127.0.0.1"]?done)
+ same => n(chk),GotoIf($["${BG_FROM}" = ""]?done)
+ same => n,GotoIf($[${DB_KEYCOUNT(allowlist/${BG_NODE})} > 0]?allowmode)
+ same => n,GotoIf(${DB_EXISTS(denylist/${BG_NODE}/${BG_FROM})}?hit)
+ same => n(done),Return()
+ same => n(allowmode),GotoIf(${DB_EXISTS(allowlist/${BG_NODE}/${BG_FROM})}?done)
+ same => n,System(/usr/local/bin/blockguard-hit "${BG_NODE}" "${BG_FROM}" "${BG_IP}" allow)
+ same => n,Return()
+ same => n(hit),System(/usr/local/bin/blockguard-hit "${BG_NODE}" "${BG_FROM}" "${BG_IP}" deny)
+ same => n,Return()
+; ---- END NX-BLOCKGUARD
+"""
+
+
+def install(text):
+    if "NX-BLOCKGUARD" in text:
+        return text, "hook already installed"
+    lines = text.splitlines(keepends=True)
+    in_ctx, idx = False, None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("["):
+            if in_ctx:
+                break
+            in_ctx = s.lower().startswith("[radio-secure]")
+            continue
+        if in_ctx and re.match(r"^exten\s*=>\s*[^,]+,1,", s):
+            idx = i
+            break
+    if idx is None:
+        raise SystemExit(
+            "Couldn't find the first 'exten => ...,1,...' line in [radio-secure].\n"
+            "Add this line by hand right after it:\n" + HOOK_LINE)
+    lines.insert(idx + 1, HOOK_LINE)
+    return "".join(lines).rstrip("\n") + "\n" + CONTEXT, "hook installed after line %d" % (idx + 1)
+
+
+def remove(text):
+    text = re.sub(r"(?m)^.*; NX-BLOCKGUARD\n", "", text)
+    text = re.sub(r"\n?; ---- BEGIN NX-BLOCKGUARD.*?; ---- END NX-BLOCKGUARD\n", "\n", text, flags=re.S)
+    return text.rstrip("\n") + "\n", "hook removed"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--file", default="/etc/asterisk/extensions.conf")
+    ap.add_argument("--remove", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-reload", action="store_true")
+    a = ap.parse_args()
+    with open(a.file) as f:
+        old = f.read()
+    new, msg = (remove if a.remove else install)(old)
+    if a.dry_run:
+        sys.stdout.write(new)
+        print("\n# dry run:", msg, file=sys.stderr)
+        return
+    if new != old:
+        bak = "%s.blockguard-bak-%s" % (a.file, time.strftime("%Y%m%d-%H%M%S"))
+        shutil.copy2(a.file, bak)
+        with open(a.file, "w") as f:
+            f.write(new)
+        print("backup:", bak)
+        if not a.no_reload:
+            subprocess.run(["asterisk", "-rx", "dialplan reload"], check=False)
+    print(msg)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,18 @@
+[Unit]
+Description=NX BlockGuard agent (ASL3 blocklist manager for Allmon3 NX)
+After=network-online.target asterisk.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/blockguard/agent/blockguard.py
+Environment=BLOCKGUARD_CONFIG=/etc/blockguard/config.json
+Restart=on-failure
+RestartSec=5
+# runs as root so it can drive `asterisk -rx`; it only listens with a token
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
