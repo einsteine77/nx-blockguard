@@ -592,7 +592,7 @@ function renderFleet(){
    <td><span class="dot ${s.online?"":"off"}" style="display:inline-block"></span> <span class="mono dim" style="font-size:12px">${s.online?"online":"offline"}</span></td>
    <td><b>${esc(s.name)}</b> ${s.isLocal?'<span class="tag cyn">this server</span>':""}</td>
    <td class="mono mut">${esc(s.isLocal?location.host+location.pathname.replace(/[^/]*$/,""):s.url)}</td>
-   <td>${(s.info?.nodes||[]).map(n=>`<span class="tag">${esc(n.node)}${n.call?" · "+esc(n.call):""}</span>`).join(" ")||`<span class="dim">${esc(s.error||"—")}</span>`}</td>
+   <td>${(s.info?.nodes||[]).map(n=>`<span class="tag">${esc(n.node)}${n.call?" · "+esc(n.call):""}</span>`).join(" ")||(/token/i.test(s.error||"")?`<span class="tag red">token rejected</span> <span class="dim">click Edit and paste its current token</span>`:/allow_from/.test(s.error||"")?`<span class="tag amb">blocked by its allow_from</span>`:`<span class="dim">${esc(s.error||"—")}</span>`)}</td>
    <td class="mono dim">${esc(s.info?.version||"")}</td>
    <td>${s.info?.hook_installed===true?'<span class="tag grn">hooked</span>':s.info?.hook_installed===false?'<span class="tag amb">not hooked</span>':'<span class="dim">—</span>'}</td>
    <td class="mut">${esc(s.notes||"")}</td>

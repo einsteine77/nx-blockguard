@@ -19,6 +19,7 @@ import json
 import os
 import re
 import secrets
+import socket
 import subprocess
 import sys
 import threading
@@ -28,7 +29,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 CONFIG_PATH = os.environ.get("BLOCKGUARD_CONFIG", "/etc/blockguard/config.json")
 DEFAULTS = {
@@ -47,6 +48,7 @@ DEFAULTS = {
     "geo_url": "http://ip-api.com/batch?fields=status,query,country,countryCode,regionName,city,lat,lon,isp,org,as",
     "remote_timeout": 6,
     "max_hits": 20000,
+    "allow_from": [],                 # optional CIDRs allowed to reach this agent; empty = any
 }
 
 NODE_RE = re.compile(r"^\d{3,7}$")
@@ -355,6 +357,10 @@ def fleet_get(sid):
     raise ApiError("unknown server id %s" % sid, 404)
 
 
+# fleet traffic is LAN-to-LAN: never route it through a system HTTP proxy
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def remote_call(server, method, path, body=None):
     url = server["url"].rstrip("/") + "/api/v1/" + path.lstrip("/")
     data = json.dumps(body).encode() if body is not None else None
@@ -362,7 +368,7 @@ def remote_call(server, method, path, body=None):
         "X-BG-Token": server.get("token", ""), "Content-Type": "application/json",
         "X-BG-Via": CFG["server_name"]})
     try:
-        with urllib.request.urlopen(req, timeout=CFG["remote_timeout"]) as r:
+        with _OPENER.open(req, timeout=CFG["remote_timeout"]) as r:
             return r.status, json.load(r)
     except urllib.error.HTTPError as e:
         try:
@@ -499,6 +505,11 @@ def dispatch(method, path, body, query):
         with LOCK:
             fleet = fleet_load()
             sid = body.get("id")
+            if not sid:  # same agent URL already listed (e.g. re-running --join): update it
+                for s in fleet:
+                    if s["url"].rstrip("/") == url.rstrip("/"):
+                        sid = s["id"]
+                        break
             if sid:
                 for s in fleet:
                     if s["id"] == sid:
@@ -561,11 +572,31 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def source_allowed(self):
+        nets = CFG.get("allow_from") or []
+        if not nets:
+            return True
+        try:
+            ip = ipaddress.ip_address(self.client_address[0])
+        except ValueError:
+            return False
+        if ip.is_loopback:          # the local Apache proxy and local tools
+            return True
+        for n in nets:
+            try:
+                if ip in ipaddress.ip_network(n, strict=False):
+                    return True
+            except ValueError:
+                continue
+        return False
+
     def authed(self):
         tok = self.headers.get("X-BG-Token", "")
         return bool(tok) and hmac.compare_digest(tok, CFG["token"])
 
     def handle_any(self, method):
+        if not self.source_allowed():
+            return self.send(403, {"error": "source address not allowed (allow_from)"})
         u = urlparse(self.path)
         path = u.path
         # strip any reverse-proxy prefix such as /blockguard
@@ -629,8 +660,64 @@ def main():
     srv.serve_forever()
 
 
-if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--show-token":
-        print(CFG["token"])
+def save_config_keys(**kw):
+    raw = read_json(CONFIG_PATH, {})
+    raw.update(kw)
+    write_json(CONFIG_PATH, raw)
+
+
+def local_ip_toward(host):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect((host, 9))
+        return s.getsockname()[0]
+    finally:
+        s.close()
+
+
+def cli_join(primary_url, primary_token, name=None, my_url=None):
+    """Register this agent in a primary dashboard's fleet, then have the primary test us."""
+    host = urlparse(primary_url).hostname
+    if not host:
+        raise SystemExit("primary URL must look like http://192.168.35.199:8732")
+    if not my_url:
+        my_url = "http://%s:%s" % (local_ip_toward(host), CFG["port"])
+    primary = {"url": primary_url, "token": primary_token}
+    name = name or CFG["server_name"]
+    status, res = remote_call(primary, "POST", "fleet",
+                              {"name": name, "url": my_url, "token": CFG["token"],
+                               "notes": "joined %s" % time.strftime("%Y-%m-%d")})
+    if status != 200:
+        raise SystemExit("primary refused the join (%s): %s" % (status, res.get("error")))
+    print("registered with primary as '%s' -> %s" % (name, my_url))
+    status, res = remote_call(primary, "POST", "fleet/test", {"url": my_url, "token": CFG["token"]})
+    if status == 200 and res.get("ok"):
+        nodes = ", ".join(n["node"] for n in res["info"].get("nodes", []))
+        print("primary reached this agent OK (nodes: %s)" % (nodes or "none detected"))
     else:
+        err = (res.get("info") or {}).get("error") or res.get("error") or res.get("status")
+        print("WARNING: primary could not reach this agent at %s: %s" % (my_url, err))
+        print("  check the firewall on this node (port %s) and allow_from" % CFG["port"])
+        sys.exit(2)
+
+
+USAGE = """usage: blockguard [--show-token | --rotate-token |
+                   --join PRIMARY_URL PRIMARY_TOKEN [--name NAME] [--url THIS_AGENT_URL]]"""
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if not args:
         main()
+    elif args[0] == "--show-token":
+        print(CFG["token"])
+    elif args[0] == "--rotate-token":
+        new = secrets.token_urlsafe(24)
+        save_config_keys(token=new)
+        print(new)
+        print("token changed: run 'sudo systemctl restart blockguard', then update it on any "
+              "dashboard that lists this server (Nodes & servers -> Edit)", file=sys.stderr)
+    elif args[0] == "--join" and len(args) >= 3:
+        opt = dict(zip(args[3::2], args[4::2]))
+        cli_join(args[1], args[2], opt.get("--name"), opt.get("--url"))
+    else:
+        raise SystemExit(USAGE)

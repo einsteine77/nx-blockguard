@@ -22,7 +22,9 @@ Fleet-wide blocklist manager for **AllStarLink 3** nodes — a companion to Allm
 
 It uses the stock ASL3 access lists (`denylist/<node>` and `allowlist/<node>` in the Asterisk database), so anything you do here also shows up in `asl-menu`, and the reverse.
 
-## Install (on each ASL3 server)
+## Install
+
+### 1. Main node (the one you'll open the dashboard on)
 
 ```bash
 git clone https://github.com/einsteine77/nx-blockguard.git
@@ -30,11 +32,36 @@ cd nx-blockguard
 sudo ./install.sh
 ```
 
-The installer prints the dashboard URL and this server's **token**. Open `http://<node-ip>/blockguard/` and paste the token.
+The installer prints the dashboard URL, this server's **agent URL** and its **token**. Open `http://<node-ip>/blockguard/` and paste the token.
 
-To manage more servers, install on each one, then on your main dashboard go to **Nodes & servers → Add remote server** and enter its agent URL (`http://<ip>:8732`) and token.
+### 2. Remote nodes: install and join in one command
 
-Options: `--no-hook` (don't touch `extensions.conf`), `--no-apache` (skip the `/blockguard/` proxy; use port 8732 directly).
+On each other ASL3 server, pass the main node's agent URL and token. The remote installs itself, adds itself to the main dashboard's fleet, and the main node immediately tests that it can reach it back:
+
+```bash
+git clone https://github.com/einsteine77/nx-blockguard.git
+cd nx-blockguard
+sudo ./install.sh --join http://192.168.35.199:8732 --join-token <MAIN NODE TOKEN> \
+     --name "Weather 1996" --allow-from 192.168.35.199
+```
+
+`--allow-from` is optional but recommended: the remote then only accepts agent traffic from your main node (loopback is always allowed). Comma-separate several addresses or CIDRs.
+
+Already installed? Join later with `sudo blockguard --join http://<main-ip>:8732 <MAIN TOKEN> --name "My node"`. Or add it by hand on the main dashboard: **Nodes & servers → Add remote server**, agent URL `http://<ip>:8732` plus that node's token.
+
+### How the nodes talk
+
+```
+ browser ──token A──▶ main agent (:8732) ──token B──▶ remote agent (:8732) ──▶ asterisk -rx
+                         stores B in fleet.json         checks B, allow_from
+```
+
+- Every agent has its own token. Your browser only ever holds the main node's token; the remote tokens stay on the main node (`/var/lib/blockguard/fleet.json`, mode 600) and are never sent to the browser.
+- The main node calls each remote directly over your LAN/VPN on port 8732 (system HTTP proxies are bypassed). The installer opens that port in `ufw` or `firewalld` if either is active.
+- **Rotate a token:** `sudo blockguard --rotate-token && sudo systemctl restart blockguard` on that node, then **Edit** it on the main dashboard and paste the new one (or re-run `--join`). A stale token shows as *token rejected* in **Nodes & servers**.
+- Re-running `--join` updates the existing entry instead of adding a duplicate.
+
+Other options: `--no-hook` (don't touch `extensions.conf`), `--no-apache` (skip the `/blockguard/` proxy; use port 8732 directly).
 
 ## Knock logging (blocked attempts + IP + location)
 
@@ -60,6 +87,7 @@ IP geolocation uses the free ip-api.com batch endpoint (results are cached in `/
 | `nodes` | auto | override node detection, e.g. `["52515"]` |
 | `geo_enabled` | `true` | IP geolocation lookups |
 | `max_hits` | `20000` | knock-log lines kept |
+| `allow_from` | `[]` | CIDRs allowed to reach this agent; empty = any (loopback always allowed) |
 
 `sudo systemctl restart blockguard` after editing.
 

@@ -3,11 +3,30 @@
 #   sudo ./install.sh              full install (agent + dashboard + Apache + knock-log hook)
 #   sudo ./install.sh --no-hook    skip editing extensions.conf
 #   sudo ./install.sh --no-apache  don't add the /blockguard/ Apache proxy (use :8732 directly)
+#
+# Remote node that joins your main dashboard in one go:
+#   sudo ./install.sh --join http://192.168.35.199:8732 --join-token <MAIN TOKEN> \
+#        --name "Weather 1996" --allow-from 192.168.35.199
+#   --join URL         main dashboard's agent URL; this server adds itself to its fleet
+#   --join-token TOK   main dashboard's token (printed by its installer / blockguard --show-token)
+#   --name NAME        label shown in the dashboard (default: hostname)
+#   --allow-from CIDR  only accept agent traffic from these addresses (comma-separated)
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo."; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-HOOK=1; APACHE=1; PORT=8732
-for a in "$@"; do case "$a" in --no-hook) HOOK=0;; --no-apache) APACHE=0;; esac; done
+HOOK=1; APACHE=1; PORT=8732; JOIN=""; JOIN_TOKEN=""; NAME=""; ALLOW=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --no-hook) HOOK=0;;
+    --no-apache) APACHE=0;;
+    --join) JOIN="$2"; shift;;
+    --join-token) JOIN_TOKEN="$2"; shift;;
+    --name) NAME="$2"; shift;;
+    --allow-from) ALLOW="$2"; shift;;
+    *) echo "unknown option: $1"; exit 1;;
+  esac; shift
+done
+if [ -n "$JOIN" ] && [ -z "$JOIN_TOKEN" ]; then echo "--join needs --join-token"; exit 1; fi
 
 c(){ printf '\033[1;31m▸\033[0m %s\n' "$*"; }
 command -v python3 >/dev/null || { c "Installing python3"; apt-get update -qq && apt-get install -y -qq python3; }
@@ -35,6 +54,17 @@ if [ ! -f /etc/blockguard/config.json ]; then
   printf '{\n  "bind": "0.0.0.0",\n  "port": %s,\n  "token": "%s"\n}\n' "$PORT" "$TOKEN" > /etc/blockguard/config.json
   chmod 600 /etc/blockguard/config.json
 fi
+# record name / allow_from in the config (keeps everything else)
+BG_NAME="$NAME" BG_ALLOW="$ALLOW" python3 - <<'PY'
+import json, os
+p = "/etc/blockguard/config.json"
+c = json.load(open(p))
+if os.environ["BG_NAME"]:
+    c["server_name"] = os.environ["BG_NAME"]
+if os.environ["BG_ALLOW"]:
+    c["allow_from"] = [x.strip() for x in os.environ["BG_ALLOW"].split(",") if x.strip()]
+json.dump(c, open(p, "w"), indent=2)
+PY
 TOKEN="$(python3 -c 'import json;print(json.load(open("/etc/blockguard/config.json"))["token"])')"
 PORT="$(python3 -c 'import json;print(json.load(open("/etc/blockguard/config.json")).get("port",8732))')"
 
@@ -43,6 +73,22 @@ install -m 644 "$HERE/deploy/blockguard.service" /etc/systemd/system/blockguard.
 systemctl daemon-reload
 systemctl enable --now blockguard.service
 systemctl restart blockguard.service
+
+# open the agent port if a host firewall is active
+open_fw(){
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+    c "Opening port $PORT in ufw"
+    if [ -n "$ALLOW" ]; then for src in ${ALLOW//,/ }; do ufw allow from "$src" to any port "$PORT" proto tcp >/dev/null; done
+    else ufw allow "$PORT/tcp" >/dev/null; fi
+  elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+    c "Opening port $PORT in firewalld"
+    if [ -n "$ALLOW" ]; then for src in ${ALLOW//,/ }; do
+        firewall-cmd -q --permanent --add-rich-rule="rule family=ipv4 source address=$src port port=$PORT protocol=tcp accept"; done
+    else firewall-cmd -q --permanent --add-port="$PORT/tcp"; fi
+    firewall-cmd -q --reload
+  fi
+}
+open_fw
 
 if [ "$APACHE" = 1 ] && command -v apache2 >/dev/null; then
   c "Adding Apache proxy at /blockguard/"
@@ -71,3 +117,13 @@ cat <<EOF
   └──────────────────────────────────────────────────────────────┘
   Show the token again any time:  sudo blockguard --show-token
 EOF
+
+if [ -n "$JOIN" ]; then
+  c "Joining main dashboard at $JOIN"
+  if /usr/local/bin/blockguard --join "$JOIN" "$JOIN_TOKEN" ${NAME:+--name "$NAME"}; then
+    echo "  ✓ This server now appears under Nodes & servers on the main dashboard."
+  else
+    echo "  ✕ Join didn't complete. Add it by hand: Nodes & servers → Add remote server,"
+    echo "    URL http://$IP:$PORT and the token above."
+  fi
+fi
