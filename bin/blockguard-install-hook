@@ -45,8 +45,10 @@ def ast(cmd):
 def preflight():
     missing = []
     for kind, name in NEEDS:
-        out = ast("core show %s %s" % (kind, name))
-        if "Info about %s '%s'" % (kind, name) not in out:
+        # Asterisk prints e.g. "\x1b[1;35m  -= Info about Application 'System' =- \x1b[0m";
+        # wording/case vary by version, so strip colour codes and match loosely
+        out = re.sub(r"\x1b\[[0-9;]*m", "", ast("core show %s %s" % (kind, name)))
+        if not re.search(r"info about %s '%s'" % (kind, re.escape(name)), out, re.I):
             missing.append("%s %s" % (kind, name))
     if missing:
         raise SystemExit(
