@@ -29,7 +29,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 CONFIG_PATH = os.environ.get("BLOCKGUARD_CONFIG", "/etc/blockguard/config.json")
 DEFAULTS = {
@@ -208,7 +208,10 @@ def disconnect(node, target, who="api"):
 def hook_installed():
     try:
         with open(CFG["extensions_conf"]) as f:
-            return "blockguard-log" in f.read()
+            text = f.read()
+        if "Gosub(blockguard-log" in text:
+            return "legacy"        # v1.0/1.1 hook: breaks inbound connects on builds without Gosub
+        return "blockguard-hit" in text
     except OSError:
         return None
 

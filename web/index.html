@@ -408,8 +408,9 @@ function renderOverview(union,h24,linkCount){
   ];
   $("#kpis").innerHTML=k.map(([l,v,c,s])=>`<div class="panel kpi" style="--c:${c}"><div class="v">${v}</div><div class="l">${l}</div><div class="s">${esc(s)}</div></div>`).join("");
   // hook warning
+  const legacy=S.servers.filter(s=>s.online&&s.info?.hook_installed==="legacy");
   const noHook=S.servers.filter(s=>s.online&&s.info?.hook_installed===false);
-  $("#hookWarn").innerHTML=noHook.length?`<div class="banner">⚠ Attempt logging isn't hooked into the dialplan on ${noHook.map(s=>esc(s.name)).join(", ")}. Blocking still works; run <span class="mono">sudo blockguard-install-hook</span> there to log knocks.</div>`:"";
+  $("#hookWarn").innerHTML=legacy.length?`<div class="banner" style="border-color:rgba(255,77,94,.55);background:rgba(255,77,94,.08);color:#ffb3ba">⛔ ${legacy.map(s=>esc(s.name)).join(", ")} still has the old v1.0/1.1 logging hook, which blocks ALL new inbound connections on ASL3 builds without Gosub. Run <span class="mono">sudo blockguard-install-hook</span> there now to replace it.</div>`:noHook.length?`<div class="banner">⚠ Attempt logging isn't hooked into the dialplan on ${noHook.map(s=>esc(s.name)).join(", ")}. Blocking still works; run <span class="mono">sudo blockguard-install-hook</span> there to log knocks.</div>`:"";
   // bars
   const now=Date.now()/1000, b=new Array(48).fill(0);
   h24.forEach(h=>{const i=47-Math.floor((now-h.ts)/1800);if(i>=0&&i<48)b[i]++});
@@ -594,7 +595,7 @@ function renderFleet(){
    <td class="mono mut">${esc(s.isLocal?location.host+location.pathname.replace(/[^/]*$/,""):s.url)}</td>
    <td>${(s.info?.nodes||[]).map(n=>`<span class="tag">${esc(n.node)}${n.call?" · "+esc(n.call):""}</span>`).join(" ")||(/token/i.test(s.error||"")?`<span class="tag red">token rejected</span> <span class="dim">click Edit and paste its current token</span>`:/allow_from/.test(s.error||"")?`<span class="tag amb">blocked by its allow_from</span>`:`<span class="dim">${esc(s.error||"—")}</span>`)}</td>
    <td class="mono dim">${esc(s.info?.version||"")}</td>
-   <td>${s.info?.hook_installed===true?'<span class="tag grn">hooked</span>':s.info?.hook_installed===false?'<span class="tag amb">not hooked</span>':'<span class="dim">—</span>'}</td>
+   <td>${s.info?.hook_installed==="legacy"?'<span class="tag red">old hook: fix now</span>':s.info?.hook_installed===true?'<span class="tag grn">hooked</span>':s.info?.hook_installed===false?'<span class="tag amb">not hooked</span>':'<span class="dim">—</span>'}</td>
    <td class="mut">${esc(s.notes||"")}</td>
    <td style="white-space:nowrap;text-align:right">${s.isLocal?"":`<button class="btn sm" data-edit="${s.id}">Edit</button> <button class="btn sm danger" data-del="${s.id}">Delete</button>`}</td></tr>`).join("");
 }

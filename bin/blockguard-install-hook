@@ -1,71 +1,96 @@
 #!/usr/bin/env python3
 """
-NX BlockGuard — add (or remove) the knock-logging hook in /etc/asterisk/extensions.conf.
+NX BlockGuard — add (or remove) the blocked-attempt logging hook in
+/etc/asterisk/extensions.conf.
 
-It inserts ONE line at the top of the stock ASL3 [radio-secure] context:
+The stock ASL3 [radio-secure] context rejects callers with two lines:
 
-    same => n,Gosub(blockguard-log,s,1(${EXTEN},${FILTER(0-9,${CALLERID(num)})}))
+    same => n,NoOp(${EXTEN} not in allowlist, Hangup)
+    same => n,NoOp(${EXTEN} is in denylist, Hangup)
 
-and appends a [blockguard-log] context. The hook only *logs*; ASL3's own
-allow/deny checks still decide who gets in. A timestamped backup is written
-first, and the dialplan is reloaded afterwards.
+This script adds one line right after each of them that records the attempt:
 
-Usage:  sudo blockguard-install-hook [--remove] [--file /etc/asterisk/extensions.conf] [--dry-run]
+    same => n,System(/usr/local/bin/blockguard-hit "<node>" "<caller>" "<ip>" deny) ; NX-BLOCKGUARD
+
+So it only runs for callers ASL3 has already decided to reject, and never
+touches the path of an accepted call. Before changing anything it checks
+that this Asterisk has the System application and the FILTER and CHANNEL
+functions; afterwards it reloads the dialplan and verifies it. If the check
+after reloading fails, the backup is restored automatically.
+
+Usage:  sudo blockguard-install-hook [--remove] [--dry-run] [--file PATH]
+
+v1.0/v1.1 used Gosub(), which some ASL3 builds don't include, so every
+inbound connect failed. Running this script replaces that old hook.
 """
 import argparse, re, shutil, subprocess, sys, time
 
-HOOK_LINE = " same => n,Gosub(blockguard-log,s,1(${EXTEN},${FILTER(0-9,${CALLERID(num)})})) ; NX-BLOCKGUARD\n"
-CONTEXT = r"""
-; ---- BEGIN NX-BLOCKGUARD (managed by blockguard-install-hook; remove with --remove)
-[blockguard-log]
-; Logs connect attempts that ASL3's allowlist/denylist will reject.
-; ARG1 = local node, ARG2 = caller node (digits only)
-exten => s,1,Set(BG_NODE=${FILTER(0-9,${ARG1})})
- same => n,Set(BG_FROM=${FILTER(0-9,${ARG2})})
- same => n,Set(BG_IP=)
- same => n,GotoIf($["${CHANNEL(channeltype)}" != "IAX2"]?chk)
- same => n,Set(BG_IP=${FILTER(0-9a-fA-F.:,${CHANNEL(peerip)})})
- same => n,GotoIf($["${BG_IP}" = "127.0.0.1"]?done)
- same => n(chk),GotoIf($["${BG_FROM}" = ""]?done)
- same => n,GotoIf($[${DB_KEYCOUNT(allowlist/${BG_NODE})} > 0]?allowmode)
- same => n,GotoIf(${DB_EXISTS(denylist/${BG_NODE}/${BG_FROM})}?hit)
- same => n(done),Return()
- same => n(allowmode),GotoIf(${DB_EXISTS(allowlist/${BG_NODE}/${BG_FROM})}?done)
- same => n,System(/usr/local/bin/blockguard-hit "${BG_NODE}" "${BG_FROM}" "${BG_IP}" allow)
- same => n,Return()
- same => n(hit),System(/usr/local/bin/blockguard-hit "${BG_NODE}" "${BG_FROM}" "${BG_IP}" deny)
- same => n,Return()
-; ---- END NX-BLOCKGUARD
-"""
+TAG = " ; NX-BLOCKGUARD"
+HIT = ('same => n,System(/usr/local/bin/blockguard-hit "${FILTER(0-9,${EXTEN})}" '
+       '"${FILTER(0-9,${CALLERID(num)})}" "${FILTER(0-9a-fA-F.:,${CHANNEL(peerip)})}" %s)' + TAG)
+# stock rejection lines -> reason recorded
+REJECTS = [(re.compile(r"NoOp\(\$\{EXTEN\}\s+not in allowlist", re.I), "allow"),
+           (re.compile(r"NoOp\(\$\{EXTEN\}\s+is in denylist", re.I), "deny")]
+NEEDS = [("application", "System"), ("function", "FILTER"), ("function", "CHANNEL")]
 
 
-def install(text):
-    if "NX-BLOCKGUARD" in text:
-        return text, "hook already installed"
-    lines = text.splitlines(keepends=True)
-    in_ctx, idx = False, None
-    for i, line in enumerate(lines):
-        s = line.strip()
-        if s.startswith("["):
-            if in_ctx:
-                break
-            in_ctx = s.lower().startswith("[radio-secure]")
-            continue
-        if in_ctx and re.match(r"^exten\s*=>\s*[^,]+,1,", s):
-            idx = i
-            break
-    if idx is None:
+def ast(cmd):
+    try:
+        return subprocess.run(["asterisk", "-rx", cmd], capture_output=True,
+                              text=True, timeout=15).stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise SystemExit("can't talk to Asterisk (%s); nothing changed" % e)
+
+
+def preflight():
+    missing = []
+    for kind, name in NEEDS:
+        out = ast("core show %s %s" % (kind, name))
+        if "Info about %s '%s'" % (kind, name) not in out:
+            missing.append("%s %s" % (kind, name))
+    if missing:
         raise SystemExit(
-            "Couldn't find the first 'exten => ...,1,...' line in [radio-secure].\n"
-            "Add this line by hand right after it:\n" + HOOK_LINE)
-    lines.insert(idx + 1, HOOK_LINE)
-    return "".join(lines).rstrip("\n") + "\n" + CONTEXT, "hook installed after line %d" % (idx + 1)
+            "This Asterisk doesn't have: %s.\n"
+            "Not installing the logging hook (nothing changed). Blocking and the\n"
+            "dashboard work without it; only the blocked-attempt log stays empty."
+            % ", ".join(missing))
 
 
 def remove(text):
     text = re.sub(r"(?m)^.*; NX-BLOCKGUARD\n", "", text)
-    text = re.sub(r"\n?; ---- BEGIN NX-BLOCKGUARD.*?; ---- END NX-BLOCKGUARD\n", "\n", text, flags=re.S)
-    return text.rstrip("\n") + "\n", "hook removed"
+    text = re.sub(r"\n?; ---- BEGIN NX-BLOCKGUARD.*?; ---- END NX-BLOCKGUARD\n", "\n",
+                  text, flags=re.S)
+    return text.rstrip("\n") + "\n"
+
+
+def install(text):
+    text = remove(text)  # also upgrades the old Gosub-based hook
+    lines = text.splitlines(keepends=True)
+    out, in_ctx, found = [], False, []
+    for line in lines:
+        s = line.strip()
+        out.append(line)
+        if s.startswith("["):
+            in_ctx = s.lower().startswith("[radio-secure]")
+            continue
+        if not in_ctx or s.startswith(";"):
+            continue
+        for rx, reason in REJECTS:
+            if rx.search(s):
+                indent = re.match(r"^\s*", line).group(0) or " "
+                out.append(indent + (HIT % reason) + "\n")
+                found.append(reason)
+    if not found:
+        raise SystemExit(
+            "Couldn't find ASL3's stock 'not in allowlist' / 'is in denylist' lines in\n"
+            "[radio-secure]. Your dialplan is customized, so the hook was NOT installed\n"
+            "(nothing changed). Blocking and the dashboard work without it.")
+    return "".join(out), found
+
+
+def verify(expected):
+    shown = ast("dialplan show radio-secure")
+    return shown.count("blockguard-hit") >= expected
 
 
 def main():
@@ -73,23 +98,39 @@ def main():
     ap.add_argument("--file", default="/etc/asterisk/extensions.conf")
     ap.add_argument("--remove", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--no-reload", action="store_true")
+    ap.add_argument("--no-reload", action="store_true", help="edit only (testing)")
     a = ap.parse_args()
     with open(a.file) as f:
         old = f.read()
-    new, msg = (remove if a.remove else install)(old)
+
+    if a.remove:
+        new, msg, found = remove(old), "hook removed", []
+    else:
+        if not a.no_reload:
+            preflight()
+        new, found = install(old)
+        msg = "hook installed at %d rejection point(s): %s" % (len(found), ", ".join(found))
+
     if a.dry_run:
         sys.stdout.write(new)
         print("\n# dry run:", msg, file=sys.stderr)
         return
-    if new != old:
-        bak = "%s.blockguard-bak-%s" % (a.file, time.strftime("%Y%m%d-%H%M%S"))
-        shutil.copy2(a.file, bak)
-        with open(a.file, "w") as f:
-            f.write(new)
-        print("backup:", bak)
-        if not a.no_reload:
-            subprocess.run(["asterisk", "-rx", "dialplan reload"], check=False)
+    if new == old:
+        print(msg if a.remove else "hook already up to date")
+        return
+
+    bak = "%s.blockguard-bak-%s" % (a.file, time.strftime("%Y%m%d-%H%M%S"))
+    shutil.copy2(a.file, bak)
+    with open(a.file, "w") as f:
+        f.write(new)
+    print("backup:", bak)
+    if not a.no_reload:
+        ast("dialplan reload")
+        if found and not verify(len(found)):
+            shutil.copy2(bak, a.file)
+            ast("dialplan reload")
+            raise SystemExit("dialplan didn't show the hook after reload; restored the "
+                             "backup and reloaded. Nothing is changed.")
     print(msg)
 
 

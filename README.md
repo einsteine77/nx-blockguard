@@ -65,15 +65,11 @@ Other options: `--no-hook` (don't touch `extensions.conf`), `--no-apache` (skip 
 
 ## Knock logging (blocked attempts + IP + location)
 
-ASL3 rejects denied nodes silently, so the installer adds a one-line `Gosub` at the top of `[radio-secure]` in `/etc/asterisk/extensions.conf` plus a small `[blockguard-log]` context. It only **logs**; ASL3's own checks still decide who gets in. A timestamped backup of `extensions.conf` is written first.
+ASL3 rejects denied nodes silently. The installer adds one line right after each of ASL3's two stock rejection lines in `[radio-secure]` (`not in allowlist` and `is in denylist`) that records the attempt with `System()`. Accepted calls never touch it. Before editing anything it checks that your Asterisk has the `System` application and the `FILTER` and `CHANNEL` functions; after reloading it verifies the dialplan and restores the backup automatically if anything looks wrong. A timestamped backup of `extensions.conf` is always written first.
 
-```bash
-sudo blockguard-install-hook            # add
-sudo blockguard-install-hook --remove   # take it out again
-sudo blockguard-install-hook --dry-run  # show the result without saving
-```
+> **Upgrading from v1.0 or v1.1:** the old hook used `Gosub`, which some ASL3 builds don't include. On those nodes **every new inbound connection failed** with `No application 'Gosub'`. Run `sudo blockguard-install-hook` (or re-run `install.sh`) on every node to replace it; `--remove` takes it out entirely. The dashboard shows *old hook: fix now* on any node that still has it.
 
-If your `[radio-secure]` is heavily customized, the script stops and tells you which line to add by hand.
+If your `[radio-secure]` is customized and the stock rejection lines aren't there, the script changes nothing and says so.
 
 IP geolocation uses the free ip-api.com batch endpoint (results are cached in `/var/lib/blockguard/geocache.json`). Turn it off with `"geo_enabled": false` in the config. Callsigns come from the ASL3 node directory at `/var/lib/asterisk/astdb.txt`.
 
