@@ -29,7 +29,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "1.1.2"
+VERSION = "1.1.3"
 
 CONFIG_PATH = os.environ.get("BLOCKGUARD_CONFIG", "/etc/blockguard/config.json")
 DEFAULTS = {

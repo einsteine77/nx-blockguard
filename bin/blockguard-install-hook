@@ -29,8 +29,9 @@ TAG = " ; NX-BLOCKGUARD"
 HIT = ('same => n,System(/usr/local/bin/blockguard-hit "${FILTER(0-9,${EXTEN})}" '
        '"${FILTER(0-9,${CALLERID(num)})}" "${FILTER(0-9a-fA-F.:,${CHANNEL(peerip)})}" %s)' + TAG)
 # stock rejection lines -> reason recorded
-REJECTS = [(re.compile(r"NoOp\(\$\{EXTEN\}\s+not in allowlist", re.I), "allow"),
-           (re.compile(r"NoOp\(\$\{EXTEN\}\s+is in denylist", re.I), "deny")]
+# older ASL3 configs say ${EXTEN}, 3.9+ say ${NODENUM}; accept any variable
+REJECTS = [(re.compile(r"NoOp\(\$\{\w+\}\s+not in allowlist", re.I), "allow"),
+           (re.compile(r"NoOp\(\$\{\w+\}\s+is in denylist", re.I), "deny")]
 NEEDS = [("application", "System"), ("function", "FILTER"), ("function", "CHANNEL")]
 
 
